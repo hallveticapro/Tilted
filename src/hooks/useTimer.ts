@@ -91,7 +91,7 @@ export function useTimer({ durationSeconds, running = true, onExpire }: UseTimer
       if (remainingMsRef.current === 0) {
         expire();
       } else if (document.visibilityState !== "hidden") {
-        timeoutId = window.setTimeout(update, remainingMsRef.current % 1000 || 1000);
+        timeoutId = window.setTimeout(update, Math.ceil(remainingMsRef.current % 1000 || 1000));
       }
     };
     document.addEventListener("visibilitychange", update);

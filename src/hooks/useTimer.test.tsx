@@ -55,6 +55,24 @@ describe("useTimer", () => {
     expect(onExpire).toHaveBeenCalledTimes(1);
   });
 
+  it("waits for the display boundary even when the elapsed time includes fractions of a millisecond", () => {
+    const start = Date.now();
+    let fraction = 0;
+    vi.spyOn(performance, "now").mockImplementation(() => Date.now() - start + fraction);
+    const scheduled = vi.spyOn(window, "setTimeout");
+    const onExpire = vi.fn();
+    const { result } = renderHook(() => useTimer({ durationSeconds: 3, onExpire }));
+    fraction = .35;
+    act(() => document.dispatchEvent(new Event("visibilitychange")));
+    scheduled.mockClear();
+    act(() => vi.advanceTimersByTime(999));
+    expect(result.current.remainingSeconds).toBe(3);
+    expect(scheduled).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(2001));
+    expect(scheduled).toHaveBeenCalledTimes(2);
+    expect(onExpire).toHaveBeenCalledOnce();
+  });
+
   it("ignores wall-clock corrections", () => {
     const onExpire = vi.fn();
     const { result } = renderHook(() => useTimer({ durationSeconds: 3, onExpire }));
