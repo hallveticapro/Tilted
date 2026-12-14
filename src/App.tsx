@@ -152,12 +152,12 @@ function App() {
   };
   const withPwaBanner = (content: ReactNode, showBanner = true) => (
     <>
-      {content}
       {screen === "home" && <SharedDeckNotice
         importResult={sharedDeckImport}
         onImport={importSharedDeck}
         onDismiss={dismissSharedDeckImport}
       />}
+      {content}
       {showBanner && screen !== "editor" ? pwaBanner : null}
     </>
   );

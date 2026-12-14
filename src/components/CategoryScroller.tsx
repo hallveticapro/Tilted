@@ -52,10 +52,21 @@ export function CategoryScroller({
     return () => window.removeEventListener("resize", updateScrollState);
   }, [categories, updateScrollState]);
 
+  useEffect(() => {
+    const list = listRef.current;
+    const active = list?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!list || !active) return;
+    const left = active.offsetLeft - list.scrollLeft;
+    if (left < 44 || left + active.offsetWidth > list.clientWidth - 44) {
+      list.scrollLeft = active.offsetLeft - (list.clientWidth - active.offsetWidth) / 2;
+      updateScrollState();
+    }
+  }, [selectedCategory, updateScrollState]);
+
   const scroll = (direction: -1 | 1) => {
     listRef.current?.scrollBy({
       left: direction * Math.max(180, listRef.current.clientWidth * 0.7),
-      behavior: "smooth",
+      behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
     });
   };
 

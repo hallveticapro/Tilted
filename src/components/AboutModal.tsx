@@ -1,4 +1,6 @@
 import { useEffect, useRef } from "react";
+import mascot from "../assets/mascot.webp";
+import { Icon } from "./Icon";
 
 interface AboutModalProps {
   onClose: () => void;
@@ -89,9 +91,9 @@ export function AboutModal({ onClose }: AboutModalProps) {
         aria-describedby="about-tilted-description"
       >
         <button ref={closeRef} className="modal-close" type="button" aria-label="Close About Tilted" onClick={onClose}>
-          ×
+          <Icon name="close" />
         </button>
-        <img className="about-modal__logo" src="./assets/tilted-logo.png" alt="Tilted" />
+        <img className="about-modal__logo" src={mascot} alt="" />
         <div className="about-modal__content">
           <div>
             <p className="eyebrow">About the game</p>

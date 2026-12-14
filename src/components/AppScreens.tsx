@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { builtInDecks } from "../data/builtInDecks";
 import type { useMotionControls } from "../hooks/useMotionControls";
 import type { Screen } from "../services/appFlow";
@@ -7,7 +7,7 @@ import { getActivePlayer, getActiveTeam } from "../services/teamSession";
 import type { Deck, GameMode, RoundResult, RoundSettings, TeamSession } from "../types";
 import { CountdownScreen } from "./CountdownScreen";
 import { DeckEditor } from "./DeckEditor";
-import { DeckSelectScreen } from "./DeckSelectScreen";
+import { DeckSelectScreen, type DeckView } from "./DeckSelectScreen";
 import { EndRoundScreen } from "./EndRoundScreen";
 import { ForeheadSetupScreen } from "./ForeheadSetupScreen";
 import { GameScreen } from "./GameScreen";
@@ -100,11 +100,15 @@ export function AppScreens({
   onNextTeamRound,
   onDecksChange,
 }: AppScreensProps) {
+  const [lastView, setLastView] = useState<DeckView>();
+
   if (screen === "home") {
     return frame(
       <HomeScreen
-        onPlay={onHomePlay}
-        onTeamGame={() => onGoToScreen("team-setup")}
+        onPlay={() => { setLastView(undefined); onHomePlay(); }}
+        soundEnabled={settings.soundEnabled}
+        onToggleSound={() => onSettingsChange({ ...settings, soundEnabled: !settings.soundEnabled })}
+        onTeamGame={() => { setLastView(undefined); onGoToScreen("team-setup"); }}
         onHistory={() => onGoToScreen("history")}
         onEditDecks={() => onGoToScreen("editor")}
         onHowToPlay={() => onGoToScreen("how-to-play")}
@@ -172,13 +176,16 @@ export function AppScreens({
     return frame(
       <DeckSelectScreen
         builtInDecks={builtInDecks}
+        teamGame={gameMode === "teams"}
+        initialView={lastView}
+        onRemember={setLastView}
         customDecks={customDecks}
         onSelect={onChooseDeck}
         onBack={() => onGoToScreen("home")}
         onEditDecks={() => onGoToScreen("editor")}
         favoriteDeckIds={favoriteDeckIds}
         classroomOnly={classroomOnly}
-        recentDeckIds={history.map(({ deckId }) => deckId).slice(0, 6)}
+        recentDeckIds={[...new Set(history.map(({ deckId }) => deckId))].slice(0, 6)}
         onClassroomOnlyChange={onClassroomOnlyChange}
         onToggleFavorite={onToggleFavorite}
         onSelectMixed={onChooseMixedDeck}
