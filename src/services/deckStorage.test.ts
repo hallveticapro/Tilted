@@ -15,6 +15,8 @@ import {
   importDeck,
   importDeckLibrary,
   loadCustomDecks,
+  openDeckStorage,
+  importDeckBackup,
   saveCustomDecks,
   validateDeck,
 } from "./deckStorage";
@@ -270,5 +272,94 @@ describe("custom deck data safety", () => {
     expect(card.answer).toBe("'+SUM(A1)");
     expect(card.clue).toBe("'@SUM(A1)");
     expect(card.category).toBe("First\rSecond");
+  });
+});
+
+describe("workshop revisions and recovery", () => {
+  it.each([legacyKey, CUSTOM_DECKS_KEY])("exposes the untouched %s source even when a recovery write fails", (key) => {
+    const raw = JSON.stringify([sampleDeck, { unsupported: true }]);
+    const values = { [key]: raw };
+    const storage = quotaStorage(values, () => true);
+    expect(loadCustomDecks(storage)).toMatchObject([sampleDeck]);
+    const editor = openDeckStorage(storage);
+    expect(editor.original).toBe(raw);
+    expect(editor.backup).toBeNull();
+    expect(() => editor.save([sampleDeck])).toThrow("original deck data");
+    expect(values).toEqual({ [key]: raw });
+  });
+
+  it("keeps the previous backup and the newly damaged source independently downloadable", () => {
+    const values = { [CUSTOM_DECKS_KEY]: "{damaged", [CUSTOM_DECKS_RECOVERY_KEY]: "older" };
+    const editor = openDeckStorage(quotaStorage(values, () => false));
+    expect(editor.original).toBe("{damaged");
+    expect(editor.backup).toBe("older");
+    expect(() => editor.save([sampleDeck])).toThrow("original deck data");
+    values[CUSTOM_DECKS_RECOVERY_KEY] = "newer";
+    expect(editor.discardBackup()).toBe(false);
+    expect(values[CUSTOM_DECKS_RECOVERY_KEY]).toBe("newer");
+  });
+
+  it("refuses to replace a library after a failed read even if writes still work", () => {
+    const values = { [CUSTOM_DECKS_KEY]: "original", [legacyKey]: JSON.stringify([sampleDeck]) };
+    const storage = quotaStorage(values, () => false);
+    const get = storage.getItem;
+    storage.getItem = (key: string) => {
+      if (key === CUSTOM_DECKS_KEY) throw new DOMException("Blocked", "SecurityError");
+      return get(key);
+    };
+    expect(loadCustomDecks(storage)).toEqual([]);
+    expect(() => saveCustomDecks([sampleDeck], storage)).toThrow("could not be read");
+    expect(storage.setItem).not.toHaveBeenCalled();
+    expect(values[CUSTOM_DECKS_KEY]).toBe("original");
+  });
+
+  it("keeps a recovery copy if reading that key was blocked", () => {
+    const values = { [CUSTOM_DECKS_KEY]: "{bad", [CUSTOM_DECKS_RECOVERY_KEY]: "original" };
+    const storage = quotaStorage(values, () => false);
+    const get = storage.getItem;
+    storage.getItem = (key) => {
+      if (key === CUSTOM_DECKS_RECOVERY_KEY) throw new DOMException("Blocked", "SecurityError");
+      return get(key);
+    };
+    expect(loadCustomDecks(storage)).toEqual([]);
+    expect(() => saveCustomDecks([sampleDeck], storage)).toThrow("original deck data");
+    expect(storage.setItem).not.toHaveBeenCalled();
+    expect(values[CUSTOM_DECKS_RECOVERY_KEY]).toBe("original");
+  });
+
+  it("checks both legacy and current versions when protecting a pending draft", () => {
+    const values = { [legacyKey]: JSON.stringify([sampleDeck]) };
+    const storage = quotaStorage(values, () => false);
+    const editor = openDeckStorage(storage);
+    values[legacyKey] = "[]";
+    expect(() => editor.save([sampleDeck])).toThrow("another tab");
+    expect(storage.setItem).not.toHaveBeenCalled();
+  });
+
+  it("accepts repeated local edits, then blocks a write if another tab changed the library", () => {
+    const values: Record<string, string> = {};
+    const storage = quotaStorage(values, () => false);
+    const editor = openDeckStorage(storage);
+    editor.save([sampleDeck]);
+    editor.save([{ ...sampleDeck, name: "Second" }]);
+    expect(loadCustomDecks(storage)[0].name).toBe("Second");
+    values[CUSTOM_DECKS_KEY] = "[]";
+    expect(() => editor.save([sampleDeck])).toThrow("another tab");
+    expect(values[CUSTOM_DECKS_KEY]).toBe("[]");
+  });
+
+  it("restores full-size single-deck exports and complete libraries from a file", () => {
+    const single = exportDeck(largeDeck);
+    expect(single.length).toBeGreaterThan(MAX_IMPORT_BYTES);
+    const [restored] = importDeckBackup(single);
+    expect(restored.cards).toHaveLength(MAX_CARDS_PER_DECK);
+    expect(restored.cards[MAX_CARDS_PER_DECK - 1]).toMatchObject({ prompt: largeDeck.cards[MAX_CARDS_PER_DECK - 1]?.prompt, clue: "C".repeat(500) });
+    expect(restored.id).not.toBe(largeDeck.id);
+    expect(importDeckBackup(exportDeckLibrary([largeDeck, sampleDeck]))).toHaveLength(2);
+    expect(() => importDeckBackup(" ".repeat(MAX_LIBRARY_IMPORT_BYTES + 1))).toThrow("too large");
+  });
+
+  it("rejects excessive library counts before processing invalid card content", () => {
+    expect(() => importDeckLibrary(JSON.stringify(Array.from({ length: 101 }, () => ({}))))).toThrow("100 custom decks");
   });
 });

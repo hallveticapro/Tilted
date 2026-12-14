@@ -8,7 +8,7 @@
 .editor-deck-link.is-selected { border-color: var(--ink); background: var(--mint); }
 .editor-deck-link:hover { background: #ddf1e9; }
 .editor-deck-link small { font-size: .8rem; color: var(--muted); }
-.editor-library-export { width: 100%; }
+.library-files { display: grid; grid-template-columns: minmax(0,1fr); gap: .6rem; }
 .editor-starters { border-top: 2px solid #ded9cb; padding-top: .85rem; }
 .editor-starters > summary { font-weight: 950; cursor: pointer; padding: .5rem 0; }
 .editor-starters[open] > summary { margin-bottom: .65rem; }

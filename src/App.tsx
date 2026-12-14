@@ -15,7 +15,7 @@ import {
   type RoundStartDestination,
   type NavigationScreen,
 } from "./services/appFlow";
-import { CUSTOM_DECKS_KEY, loadCustomDecks, saveCustomDecks } from "./services/deckStorage";
+import { CUSTOM_DECKS_KEY, loadCustomDecks, openDeckStorage } from "./services/deckStorage";
 import { readSharedDeckFromLocation } from "./services/deckSharing";
 import { addRoundToHistory, clearRoundHistory, loadRoundHistory } from "./services/roundHistory";
 import { addTeamRound, isTeamSessionComplete } from "./services/teamSession";
@@ -165,7 +165,8 @@ function App() {
       return;
     }
     try {
-      const saved = saveCustomDecks([...loadCustomDecks(), sharedDeckImport.deck]);
+      const library = openDeckStorage();
+      const saved = library.save([...(library.initialDecks ?? []), sharedDeckImport.deck]);
       setImportedDeckId(sharedDeckImport.deck.id);
       setCustomDecks(saved);
       clearSharedDeckHash();

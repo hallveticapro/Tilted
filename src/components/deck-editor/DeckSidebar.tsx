@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Deck } from "../../types";
+import { BackupFile } from "./BackupFile";
 import { CategoryScroller } from "../CategoryScroller";
 
 interface DeckSidebarProps {
@@ -12,6 +13,7 @@ interface DeckSidebarProps {
   onAddDeck: () => void;
   onCopyDeck: (deck: Deck) => void;
   onExportLibrary: () => void;
+  onRestore: (decks: Deck[]) => boolean;
   onSelectDeck: (deckId: string) => void;
   onSelectSeedCategory: (category: string) => void;
 }
@@ -26,6 +28,7 @@ export function DeckSidebar({
   onAddDeck,
   onCopyDeck,
   onExportLibrary,
+  onRestore,
   onSelectDeck,
   onSelectSeedCategory,
 }: DeckSidebarProps) {
@@ -41,13 +44,12 @@ export function DeckSidebar({
           New
         </button>
       </div>
-      <button
-        className="button button--small button--secondary editor-library-export"
-        type="button"
-        onClick={onExportLibrary}
-      >
-        Export Library
-      </button>
+      <div className="library-files">
+        <BackupFile onRestore={onRestore} />
+        {workingDecks.length > 0 && <button className="button button--small button--ghost" type="button" onClick={onExportLibrary}>
+          Export Library
+        </button>}
+      </div>
       {workingDecks.length === 0 && <p className="muted">Create a deck or copy a starter.</p>}
       <div className="editor-deck-list">{workingDecks.map((deck) => (
         <button

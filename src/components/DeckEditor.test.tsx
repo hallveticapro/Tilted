@@ -362,3 +362,83 @@ describe("DeckEditor recovery backup", () => {
     expect(localStorage.getItem("tilted.customDecks.recovery.v1")).toBeNull();
   });
 });
+
+describe("workshop backup and escape paths", () => {
+  const original: Deck = { id: "deck", name: "Original", cards: [{ id: "one", prompt: "Keep this" }] };
+
+  it("starts from the stored revision if the app's previous snapshot was stale", () => {
+    const fresh = { ...original, name: "Newer version" };
+    localStorage.setItem("tilted.customDecks.v1", JSON.stringify([fresh]));
+    render(<DeckEditor customDecks={[original]} onDecksChange={vi.fn()} onBack={vi.fn()} />);
+    expect(screen.getByLabelText("Deck Name")).toHaveValue("Newer version");
+    fireEvent.click(screen.getByRole("button", { name: "Add Card" }));
+    expect(JSON.parse(localStorage.getItem("tilted.customDecks.v1")!)[0].name).toBe("Newer version");
+  });
+
+  it("lets a player leave only after confirming they want to discard a failed draft", () => {
+    const saved = JSON.stringify([original]);
+    localStorage.setItem("tilted.customDecks.v1", saved);
+    const writes = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => { throw new Error("No space"); });
+    const onBack = vi.fn();
+    const editor = render(<DeckEditor customDecks={[original]} onDecksChange={vi.fn()} onBack={onBack} />);
+    fireEvent.click(screen.getByRole("button", { name: "Add Card" }));
+    fireEvent.click(screen.getByRole("button", { name: "Discard Draft" }));
+    fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+    expect(onBack).not.toHaveBeenCalled();
+    expect(screen.getByDisplayValue("New card")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Discard Draft" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Discard Draft" }));
+    expect(onBack).toHaveBeenCalledOnce();
+    writes.mockRestore();
+    editor.unmount();
+    expect(localStorage.getItem("tilted.customDecks.v1")).toBe(saved);
+  });
+
+  it("allows a damaged original and a previous backup to be downloaded separately", () => {
+    localStorage.setItem("tilted.customDecks.v1", "{newer");
+    localStorage.setItem("tilted.customDecks.recovery.v1", "{older");
+    render(<DeckEditor customDecks={[]} onDecksChange={vi.fn()} onBack={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Download Original Data" }));
+    expect(downloadText).toHaveBeenLastCalledWith("{newer", "tilted-original-data.json", "application/json");
+    fireEvent.click(screen.getByRole("button", { name: "Download Recovery Backup" }));
+    expect(downloadText).toHaveBeenLastCalledWith("{older", "tilted-custom-decks-recovery.json", "application/json");
+  });
+
+  it("retains the backup controls if removing storage fails", () => {
+    localStorage.setItem("tilted.customDecks.recovery.v1", "original");
+    vi.spyOn(Storage.prototype, "removeItem").mockImplementation(() => { throw new Error("Denied"); });
+    render(<DeckEditor customDecks={[]} onDecksChange={vi.fn()} onBack={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Discard Backup" }));
+    fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Discard Backup" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("could not be removed");
+    expect(screen.getByRole("button", { name: "Download Recovery Backup" })).toBeVisible();
+  });
+
+  it("reads a file without committing it until the import is confirmed", async () => {
+    const onChange = vi.fn();
+    render(<DeckEditor customDecks={[original]} onDecksChange={onChange} onBack={vi.fn()} />);
+    const input = screen.getByLabelText("Choose a deck or library file");
+    const file = { size: 128, text: () => Promise.resolve(JSON.stringify(original)) };
+    fireEvent.change(input, { target: { files: [file] } });
+    const preview = await screen.findByRole("alertdialog", { name: "Add “Original Copy”?" });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.click(within(preview).getByRole("button", { name: "Cancel" }));
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { files: [file] } });
+    fireEvent.click(await screen.findByRole("button", { name: "Import Deck" }));
+    expect(onChange.mock.lastCall?.[0]).toMatchObject([original, { name: "Original Copy" }]);
+    expect(onChange.mock.lastCall?.[0][1].id).not.toBe(original.id);
+  });
+
+  it("rejects oversized files before loading their contents", () => {
+    const text = vi.fn();
+    const onChange = vi.fn();
+    render(<DeckEditor customDecks={[]} onDecksChange={onChange} onBack={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Choose a deck or library file"), {
+      target: { files: [{ size: 17 * 1024 * 1024, text }] },
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent("16 MB");
+    expect(text).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});

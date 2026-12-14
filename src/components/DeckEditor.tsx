@@ -22,8 +22,14 @@ interface DeckEditorProps {
 export function DeckEditor({ customDecks, onDecksChange, onBack, initialDeckId, onPlay }: DeckEditorProps) {
   const workshop = useDeckWorkshop({ customDecks, onDecksChange, onBack, initialDeckId, onPlay });
   const pendingDeckDelete = workshop.deckPendingDelete;
-  const [reloadPending, setReloadPending] = useState(false);
-  const [recoveryDiscardPending, setRecoveryDiscardPending] = useState(false);
+  const [confirmation, setConfirmation] = useState<"reload" | "discard" | "backup" | null>(null);
+
+  const statusLabel = {
+    saved: workshop.storageReadable ? "Saved in this browser" : "Storage unavailable",
+    pending: "Saving your changes…",
+    error: "Changes are waiting to be saved",
+    conflict: "Newer changes in another tab",
+  }[workshop.saveStatus];
 
   return (
     <ScreenLayout
@@ -37,10 +43,10 @@ export function DeckEditor({ customDecks, onDecksChange, onBack, initialDeckId, 
     >
       <div className="workshop-save">
         <p className={`workshop-save__state workshop-save__state--${workshop.saveStatus}`} role="status">
-          <Icon name={workshop.saveStatus === "saved" ? "check" : "cards"} />
-          {workshop.saveStatus === "saved" ? "Saved in this browser" : workshop.saveStatus === "pending" ? "Saving your changes…" : "Changes are waiting to be saved"}
+          <Icon name={workshop.saveStatus === "saved" && workshop.storageReadable ? "check" : "cards"} />
+          {statusLabel}
         </p>
-        {(workshop.saveStatus === "pending" || workshop.saveStatus === "error") && <button className="button button--small button--secondary" type="button" onClick={workshop.flushDecks}>Save Now</button>}
+        {workshop.saveStatus === "pending" && <button className="button button--small button--secondary" type="button" onClick={workshop.flushDecks}>Save Now</button>}
         {onPlay && workshop.selectedDeck && <button className="button button--small button--primary" type="button" onClick={workshop.playDeck}><Icon name="play" />Play Deck</button>}
       </div>
       {workshop.error && <section className="notice notice--warning workshop-error" role="alert">
@@ -50,17 +56,15 @@ export function DeckEditor({ customDecks, onDecksChange, onBack, initialDeckId, 
             ? "Your draft is still here. Export it before loading the latest saved decks."
             : "Your changes are still here. Retry saving or export a draft before closing this page."}</p>
           <div className="button-row">{workshop.saveStatus === "conflict"
-            ? <button className="button button--small button--secondary" type="button" onClick={() => setReloadPending(true)}>Load Saved Decks</button>
+            ? <button className="button button--small button--secondary" type="button" onClick={() => setConfirmation("reload")}>Load Saved Decks</button>
             : <button className="button button--small button--secondary" type="button" onClick={workshop.flushDecks}>Retry Save</button>}
-            <button className="button button--small button--ghost" type="button" onClick={workshop.exportDraft}>Export Draft</button></div>
+            <button className="button button--small button--ghost" type="button" onClick={workshop.exportDraft}>Export Draft</button>
+            <button className="button button--small button--danger" type="button" onClick={() => setConfirmation("discard")}>Discard Draft</button>
+          </div>
         </>}
       </section>}
-      {workshop.hasRecovery && (
-        <RecoveryNotice
-          onDiscardRecovery={() => setRecoveryDiscardPending(true)}
-          onDownloadRecovery={workshop.downloadRecovery}
-        />
-      )}
+      <RecoveryNotice backup={workshop.backup} original={workshop.original}
+        onDiscardRecovery={() => setConfirmation("backup")} />
       <section className="editor-layout">
         <DeckSidebar
           allCategories={workshop.allCategories}
@@ -72,6 +76,7 @@ export function DeckEditor({ customDecks, onDecksChange, onBack, initialDeckId, 
           onAddDeck={workshop.addDeck}
           onCopyDeck={workshop.addCopy}
           onExportLibrary={workshop.exportLibrary}
+          onRestore={workshop.restoreDecks}
           onSelectDeck={workshop.selectDeck}
           onSelectSeedCategory={workshop.setSeedCategory}
         />
@@ -131,16 +136,20 @@ export function DeckEditor({ customDecks, onDecksChange, onBack, initialDeckId, 
           />
         </section>
       </section>
-      {recoveryDiscardPending && <ConfirmDialog title="Discard recovery backup?"
+      {confirmation === "discard" && <ConfirmDialog title="Leave without saving?"
+        description="This discards only the unsaved changes in this tab. Saved decks will stay in this browser."
+        confirmLabel="Discard Draft" destructive
+        onConfirm={workshop.discardDraft} onCancel={() => setConfirmation(null)} />}
+      {confirmation === "backup" && <ConfirmDialog title="Discard recovery backup?"
         description="Download the recovery backup first if you may need it. This removes the preserved backup from this browser."
         confirmLabel="Discard Backup" destructive
-        onConfirm={() => { workshop.discardRecovery(); setRecoveryDiscardPending(false); }}
-        onCancel={() => setRecoveryDiscardPending(false)} />}
-      {reloadPending && <ConfirmDialog title="Load saved decks?"
+        onConfirm={() => { workshop.discardRecovery(); setConfirmation(null); }}
+        onCancel={() => setConfirmation(null)} />}
+      {confirmation === "reload" && <ConfirmDialog title="Load saved decks?"
         description="This replaces the unsaved draft in this tab with the latest saved library. Export a draft first if you want to keep these changes."
         confirmLabel="Load Saved Decks" destructive
-        onConfirm={() => { workshop.reloadSavedDecks(); setReloadPending(false); }}
-        onCancel={() => setReloadPending(false)} />}
+        onConfirm={() => { workshop.reloadSavedDecks(); setConfirmation(null); }}
+        onCancel={() => setConfirmation(null)} />}
       {pendingDeckDelete && (
         <ConfirmDialog
           title={`Delete "${pendingDeckDelete.name}"?`}

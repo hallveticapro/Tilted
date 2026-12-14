@@ -3,22 +3,18 @@ import { builtInDecks } from "../../data/builtInDecks";
 import {
   cardsFromCsv,
   cardsFromLines,
-  clearCustomDeckRecovery,
+  DeckStorageConflict,
   copyDeck,
   createDeck,
   exportDeck,
   exportDeckCsv,
   exportDeckLibrary,
-  getCustomDeckRecovery,
-  CUSTOM_DECKS_KEY,
-  loadCustomDecks,
+  openDeckStorage,
   MAX_CARDS_PER_DECK,
   MAX_CUSTOM_DECKS,
   importDeck,
   importDeckLibrary,
-  saveCustomDecks,
 } from "../../services/deckStorage";
-import { getBrowserStorage, readStoredValue } from "../../services/safeStorage";
 import { createDeckShareUrl } from "../../services/deckSharing";
 import { downloadText } from "../../services/download";
 import type { Card, Deck } from "../../types";
@@ -52,12 +48,12 @@ function downloadJson(deck: Deck): void {
 }
 
 export function useDeckWorkshop({ customDecks, onDecksChange, onBack, initialDeckId, onPlay }: UseDeckWorkshopOptions) {
-  const [workingDecks, setWorkingDecks] = useState(customDecks);
-  const [selectedDeckId, setSelectedDeckId] = useState(() => customDecks.find(({ id }) => id === initialDeckId)?.id ?? customDecks[0]?.id ?? "");
+  const [storage, setStorage] = useState(() => openDeckStorage());
+  const [workingDecks, setWorkingDecks] = useState(storage.initialDecks ?? customDecks);
+  const [selectedDeckId, setSelectedDeckId] = useState(() => workingDecks.find(({ id }) => id === initialDeckId)?.id ?? workingDecks[0]?.id ?? "");
   const workingDecksRef = useRef(workingDecks);
   const selectedDeckIdRef = useRef(selectedDeckId);
-  const [storedLibrary] = useState(() => readStoredValue(getBrowserStorage(), CUSTOM_DECKS_KEY));
-  const storedLibraryRef = useRef(storedLibrary);
+  const [backup, setBackup] = useState(storage.backup);
   const [saveStatus, setSaveStatus] = useState<"saved" | "pending" | "error" | "conflict">("saved");
   const [focusCardId, setFocusCardId] = useState<string | null>(null);
   const [lineImport, setLineImport] = useState("");
@@ -71,7 +67,6 @@ export function useDeckWorkshop({ customDecks, onDecksChange, onBack, initialDec
   const [error, setError] = useState<string | null>(null);
   const [deckPendingDelete, setDeckPendingDelete] = useState<Deck | null>(null);
   const [deletedCards, setDeletedCards] = useState<DeletedCardBatch | null>(null);
-  const [hasRecovery, setHasRecovery] = useState(() => getCustomDeckRecovery() !== null);
   const persistTimeoutRef = useRef<number | null>(null);
   const pendingDecksRef = useRef<Deck[] | null>(null);
   const starterCategories = useMemo(
@@ -112,13 +107,8 @@ export function useDeckWorkshop({ customDecks, onDecksChange, onBack, initialDec
 
   const persistDecks = useCallback((decks: Deck[]): boolean => {
     try {
-      if (readStoredValue(getBrowserStorage(), CUSTOM_DECKS_KEY) !== storedLibraryRef.current) {
-        setError("Your saved decks changed in another tab. Export this draft before loading the latest saved decks.");
-        setSaveStatus("conflict");
-        return false;
-      }
-      const saved = saveCustomDecks(decks);
-      storedLibraryRef.current = JSON.stringify(saved);
+      const saved = storage.save(decks);
+      setBackup(storage.backup);
       onDecksChange(saved);
       if (pendingDecksRef.current === decks) {
         pendingDecksRef.current = null;
@@ -128,10 +118,10 @@ export function useDeckWorkshop({ customDecks, onDecksChange, onBack, initialDec
       return true;
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : "This deck could not be saved.");
-      setSaveStatus("error");
+      setSaveStatus(nextError instanceof DeckStorageConflict ? "conflict" : "error");
       return false;
     }
-  }, [onDecksChange]);
+  }, [onDecksChange, storage]);
 
   const commitDecks = useCallback((decks: Deck[], deferred = false): boolean => {
     clearPersistTimeout();
@@ -183,15 +173,13 @@ export function useDeckWorkshop({ customDecks, onDecksChange, onBack, initialDec
       clearPersistTimeout();
       if (pendingDecksRef.current) {
         try {
-          if (readStoredValue(getBrowserStorage(), CUSTOM_DECKS_KEY) === storedLibraryRef.current) {
-            saveCustomDecks(pendingDecksRef.current);
-          }
+          storage.save(pendingDecksRef.current);
         } catch {
           return;
         }
       }
     };
-  }, [clearPersistTimeout, flushDecks]);
+  }, [clearPersistTimeout, flushDecks, storage]);
 
   const updateSelectedDeck = useCallback((partial: Partial<Deck>, deferred = false) => {
     const decks = workingDecksRef.current;
@@ -216,8 +204,14 @@ export function useDeckWorkshop({ customDecks, onDecksChange, onBack, initialDec
 
   const reloadSavedDecks = () => {
     clearPersistTimeout();
-    const decks = loadCustomDecks();
-    storedLibraryRef.current = readStoredValue(getBrowserStorage(), CUSTOM_DECKS_KEY);
+    const latest = openDeckStorage();
+    const decks = latest.initialDecks ?? [];
+    if (!latest.available) {
+      setError("Your decks could not be read. Your draft is still here.");
+      return;
+    }
+    setStorage(latest);
+    setBackup(latest.backup);
     workingDecksRef.current = decks;
     onDecksChange(decks);
     pendingDecksRef.current = null;
@@ -429,15 +423,23 @@ export function useDeckWorkshop({ customDecks, onDecksChange, onBack, initialDec
     }
   };
 
+  const restoreDecks = (decks: Deck[]) => {
+    if (decks.length === 0) {
+      setError("This backup contains no decks.");
+      return false;
+    }
+    if (workingDecks.length + decks.length > MAX_CUSTOM_DECKS) {
+      setError(`You can store up to ${MAX_CUSTOM_DECKS} custom decks in this browser.`);
+      return false;
+    }
+    const saved = commitDecks([...workingDecks, ...decks]);
+    selectDeck(decks[0].id);
+    return saved;
+  };
+
   const importLibrary = () => {
     try {
-      const decks = importDeckLibrary(libraryImport);
-      if (workingDecks.length + decks.length > MAX_CUSTOM_DECKS) {
-        throw new Error(`You can store up to ${MAX_CUSTOM_DECKS} custom decks in this browser.`);
-      }
-      const saved = commitDecks([...workingDecks, ...decks]);
-      selectDeck(decks[0]?.id ?? selectedDeckId);
-      if (saved) setLibraryImport("");
+      if (restoreDecks(importDeckLibrary(libraryImport))) setLibraryImport("");
     } catch (nextError) {
       setError(nextError instanceof Error ? nextError.message : "That deck library could not be imported.");
     }
@@ -486,16 +488,18 @@ export function useDeckWorkshop({ customDecks, onDecksChange, onBack, initialDec
     }
   };
 
-  const downloadRecovery = () => {
-    const recovery = getCustomDeckRecovery();
-    if (recovery) {
-      downloadText(recovery, "tilted-custom-decks-recovery.json");
+  const discardRecovery = () => {
+    if (!storage.discardBackup()) {
+      setError("The backup could not be removed. Reopen the workshop to check for a newer copy.");
+      return;
     }
+    setBackup(null);
   };
 
-  const discardRecovery = () => {
-    clearCustomDeckRecovery();
-    setHasRecovery(false);
+  const discardDraft = () => {
+    clearPersistTimeout();
+    pendingDecksRef.current = null;
+    onBack();
   };
 
   const done = () => {
@@ -546,7 +550,7 @@ export function useDeckWorkshop({ customDecks, onDecksChange, onBack, initialDec
     deletedCards: deletedCards?.deckId === selectedDeckId ? deletedCards : null,
     discardRecovery,
     done,
-    downloadRecovery,
+    discardDraft,
     error,
     exportLibrary,
     exportDraft,
@@ -557,7 +561,10 @@ export function useDeckWorkshop({ customDecks, onDecksChange, onBack, initialDec
     reloadSavedDecks,
     exportSelectedDeckCsv,
     exportSelectedDeckJson,
-    hasRecovery,
+    backup,
+    original: storage.original,
+    storageReadable: storage.available,
+    restoreDecks,
     importCsv,
     importJson,
     importLibrary,

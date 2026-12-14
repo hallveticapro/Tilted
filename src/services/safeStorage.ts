@@ -10,19 +10,28 @@ export function getBrowserStorage(storage?: Storage): Storage | null {
   }
 }
 
-export function readStoredValue(storage: Storage | null, key: string): string | null {
+export function readStorageEntry(storage: Storage | null, key: string):
+  { ok: true; value: string | null } | { ok: false } {
+  if (!storage) return { ok: false };
   try {
-    return storage?.getItem(key) ?? null;
+    return { ok: true, value: storage.getItem(key) };
   } catch {
-    return null;
+    return { ok: false };
   }
 }
 
-export function removeStoredValue(storage: Storage | null, key: string): void {
+export function readStoredValue(storage: Storage | null, key: string): string | null {
+  const entry = readStorageEntry(storage, key);
+  return entry.ok ? entry.value : null;
+}
+
+export function removeStoredValue(storage: Storage | null, key: string): boolean {
+  if (!storage) return false;
   try {
-    storage?.removeItem(key);
+    storage.removeItem(key);
+    return true;
   } catch {
-    // Storage can be unavailable in privacy modes and embedded contexts.
+    return false;
   }
 }
 
