@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from "react";
-
 import { playCue } from "../services/audio";
 
 interface CountdownScreenProps {
@@ -45,13 +44,13 @@ export function CountdownScreen({ soundEnabled, reverseTilt, showTiltHint, onCom
         Cancel
       </button>
       <section className="countdown-card" aria-live="polite">
-        <p>Ready?</p>
-        <strong>{countdown}</strong>
-        {showTiltHint && (
+        <h1>Ready?</h1>
+        <strong key={countdown}>{countdown}</strong>
+        {showTiltHint ? (
           <small>
             Hold Steady. {reverseTilt ? "Down = Pass. Up = Correct." : "Down = Correct. Up = Pass."}
           </small>
-        )}
+        ) : <small>Tap Pass or Correct when the word appears.</small>}
       </section>
     </main>
   );

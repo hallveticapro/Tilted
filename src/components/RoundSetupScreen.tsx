@@ -221,16 +221,21 @@ export function RoundSetupScreen({
                   </select>
                 </label>
                 {subcategories.some((label) => label.length > 16) ? (
-                  <fieldset className="subcategory-options">
-                    <legend className="field-label">Subcategory</legend>
-                    {["", ...subcategories].map((name) => (
-                      <label key={name}>
-                        <input type="radio" name="subcategory" checked={settings.subcategoryFilter === name}
-                          onChange={() => update({ subcategoryFilter: name })} />
-                        <span>{name || "All Subcategories"}</span>
-                      </label>
-                    ))}
-                  </fieldset>
+                  <details className="subcategory-filter">
+                    <summary><span className="field-label">Subcategory</span>
+                      {settings.subcategoryFilter || "All Subcategories"}
+                    </summary>
+                    <fieldset className="subcategory-options">
+                      <legend className="field-label">Subcategory</legend>
+                      {["", ...subcategories].map((name) => (
+                        <label key={name}>
+                          <input type="radio" name="subcategory" checked={settings.subcategoryFilter === name}
+                            onChange={() => update({ subcategoryFilter: name })} />
+                          <span>{name || "All Subcategories"}</span>
+                        </label>
+                      ))}
+                    </fieldset>
+                  </details>
                 ) : <label>
                   <span className="field-label">Subcategory</span>
                   <select value={settings.subcategoryFilter} onChange={(event) => update({ subcategoryFilter: event.target.value })}>
@@ -239,7 +244,7 @@ export function RoundSetupScreen({
                   </select>
                 </label>}
               </div>
-              <p className="muted setup-note" aria-live="polite">{eligibleCardCount} matching cards available.</p>
+              <p className="muted setup-note" aria-live="polite">{eligibleCardCount} matching {eligibleCardCount === 1 ? "card" : "cards"} available.</p>
             </div>
             <label className="toggle-row">
               <span>

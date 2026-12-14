@@ -18,7 +18,7 @@ export function TeamResultsScreen({ session, onHome, onPlayAgain }: TeamResultsS
   const tied = leaders.length > 1;
   const winningNames = leaders.map(({ team }) => team.name).join(" & ");
   return (
-    <ScreenLayout title="Game Complete!" eyebrow={`${session.rounds.length} rounds played`} className="team-results-screen" compact>
+    <ScreenLayout title="Game Complete!" eyebrow={`${session.rounds.length} ${session.rounds.length === 1 ? "round" : "rounds"} played`} className="team-results-screen" compact>
       <section className="team-finale" aria-label="Game result">
         <div className="team-finale__icon"><Icon name={tied || !hasPlayed ? "team" : "trophy"} /></div>
         <p>{!hasPlayed ? "No rounds played" : tied ? "It's a tie!" : "The winners"}</p>

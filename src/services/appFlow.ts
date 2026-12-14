@@ -1,41 +1,31 @@
-export type Screen =
+export type NavigationScreen =
   | "home"
   | "decks"
   | "setup"
-  | "landscape-gate"
-  | "forehead-setup"
-  | "countdown"
-  | "game"
-  | "results"
   | "editor"
   | "how-to-play"
   | "history"
   | "team-setup"
-  | "team-turn"
-  | "team-results"
   | "motion-test";
 
 export type RoundStartDestination = "forehead-setup" | "countdown";
 
-export interface AppFlowState {
-  screen: Screen;
-  pendingStart: {
-    destination: RoundStartDestination;
-    cancelScreen: Screen;
-  } | null;
-}
+export type AppFlowState =
+  | {
+      screen: "landscape-gate" | RoundStartDestination;
+      pendingStart: { destination: RoundStartDestination; cancelScreen: "setup" | "results" };
+    }
+  | {
+      screen: NavigationScreen | "game" | "results" | "team-turn" | "team-results";
+      pendingStart: null;
+    };
+
+export type Screen = AppFlowState["screen"];
 
 export type AppFlowEvent =
-  | { type: "go"; screen: Screen }
-  | {
-      type: "request-round-start";
-      destination: RoundStartDestination;
-      cancelScreen: Screen;
-      isPortrait: boolean;
-    }
-  | { type: "landscape-ready" }
-  | { type: "cancel-landscape"; fallbackScreen?: Screen }
-  | { type: "continue-to-round"; destination: RoundStartDestination }
+  | { type: "go"; screen: NavigationScreen }
+  | { type: "request-round-start"; destination: RoundStartDestination; isPortrait: boolean }
+  | { type: "advance-start" }
   | { type: "start-game" }
   | { type: "cancel-pre-game" }
   | { type: "choose-deck"; teamActive: boolean }
@@ -52,37 +42,27 @@ export function appFlowReducer(state: AppFlowState, event: AppFlowEvent): AppFlo
     case "go":
       return { screen: event.screen, pendingStart: null };
     case "request-round-start":
-      return event.isPortrait
-        ? {
-            screen: "landscape-gate",
-            pendingStart: {
-              destination: event.destination,
-              cancelScreen: event.cancelScreen,
-            },
-          }
-        : { screen: event.destination, pendingStart: null };
-    case "landscape-ready":
-      return state.screen === "landscape-gate" && state.pendingStart
-        ? { screen: state.pendingStart.destination, pendingStart: null }
-        : state;
-    case "cancel-landscape":
+      if (state.screen !== "setup" && state.screen !== "results") return state;
       return {
-        screen: event.fallbackScreen ?? state.pendingStart?.cancelScreen ?? "setup",
-        pendingStart: null,
+        screen: event.isPortrait ? "landscape-gate" : event.destination,
+        pendingStart: { destination: event.destination, cancelScreen: state.screen },
       };
-    case "continue-to-round":
-      return { screen: event.destination, pendingStart: null };
+    case "advance-start":
+      if (state.screen === "landscape-gate") {
+        return { ...state, screen: state.pendingStart.destination };
+      }
+      return state.screen === "forehead-setup" ? { ...state, screen: "countdown" } : state;
     case "start-game":
-      return { screen: "game", pendingStart: null };
+      return state.screen === "countdown" ? { screen: "game", pendingStart: null } : state;
     case "cancel-pre-game":
-      return { screen: "setup", pendingStart: null };
+      return state.pendingStart ? { screen: state.pendingStart.cancelScreen, pendingStart: null } : state;
     case "choose-deck":
       return { screen: event.teamActive ? "team-turn" : "setup", pendingStart: null };
     case "round-ended":
-      return { screen: event.teamComplete ? "team-results" : "results", pendingStart: null };
+      return state.screen === "game"
+        ? { screen: event.teamComplete ? "team-results" : "results", pendingStart: null }
+        : state;
     case "team-next-round":
-      return { screen: "team-turn", pendingStart: null };
-    default:
-      return state;
+      return state.screen === "results" ? { screen: "team-turn", pendingStart: null } : state;
   }
 }

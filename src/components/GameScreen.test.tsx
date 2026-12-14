@@ -94,6 +94,7 @@ describe("GameScreen", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /correct/i }));
     expect(screen.getByRole("status")).toHaveTextContent("Correct!");
+    expect(screen.getByRole("button", { name: "Correct" })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("status")).toHaveClass("feedback-flash--correct");
     expect(playOutcomeSound).toHaveBeenCalledWith("correct");
     act(() => vi.advanceTimersByTime(500));
@@ -213,7 +214,7 @@ describe("GameScreen", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Pause" }));
-    expect(screen.getByText("Round Paused")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Round Paused" })).toBeVisible();
     expect(screen.queryByRole("region", { name: "Card Actions" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Quit Round" }));
     expect(onQuit).toHaveBeenCalledTimes(1);
@@ -296,4 +297,46 @@ describe("round invariants", () => {
       vi.useRealTimers();
     }
   });
+});
+
+it("can undo a score and pass across a shuffle without losing the current card", () => {
+  vi.useFakeTimers();
+  try {
+    const finish = vi.fn();
+    render(<GameScreen deck={{ ...deck, cards: [...deck.cards, { id: "b", prompt: "Other" }] }}
+      settings={{ ...settings, cycleDeck: true }} motionStatus="off" motionAction={null}
+      onRoundEnd={finish} onQuit={vi.fn()} />);
+    const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    const prompt = () => screen.getByRole("heading").textContent;
+    const score = (name: string) => { click(name); act(() => vi.advanceTimersByTime(500)); };
+    const first = prompt();
+    score("Correct");
+    const second = prompt();
+    score("Pass");
+    const third = prompt();
+    click("Pause");
+    expect(screen.getByRole("button", { name: "Resume" })).toHaveFocus();
+    const undo = screen.getByRole("button", { name: "Undo last" });
+    undo.focus();
+    click("Undo last");
+    expect(undo).toHaveFocus();
+    click("Undo last");
+    expect(screen.getByRole("button", { name: "Resume" })).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Undo last" })).not.toBeInTheDocument();
+    click("Resume");
+    expect(screen.getByRole("button", { name: "Pause" })).toHaveFocus();
+    expect(prompt()).toBe(first);
+    score("Pass");
+    expect(prompt()).toBe(second);
+    score("Correct");
+    expect(prompt()).toBe(third);
+    act(() => vi.advanceTimersByTime(30000));
+    expect(finish).toHaveBeenCalledOnce();
+    expect(finish.mock.calls[0][0].outcomes).toMatchObject([
+      { card: { prompt: first }, outcome: "pass" },
+      { card: { prompt: second }, outcome: "correct" },
+    ]);
+  } finally {
+    vi.useRealTimers();
+  }
 });

@@ -58,11 +58,11 @@ export function MotionDiagnosticScreen({
           <div><dt>Neutral angle</dt><dd>{baseline ? `${baseline.axisValue.toFixed(1)}°` : "Not calibrated"}</dd></div>
           <div><dt>Last gesture</dt><dd>{action?.outcome ?? "None yet"}</dd></div>
         </dl>
-        {error && <p className="notice notice--warning">{error}</p>}
+        {error && <p className="notice notice--warning" role="alert">{error}</p>}
         <div className="button-row">
-          {permission !== "granted" && <button className="button button--primary" type="button" onClick={() => void onEnable()}>Enable Motion</button>}
+          {permission !== "granted" && <button className="button button--primary" type="button" disabled={permission === "requesting"} onClick={() => void onEnable()}>Enable Motion</button>}
           {permission === "granted" && <button className="button button--primary" type="button" disabled={calibrating} onClick={calibrate}>{calibrating ? "Hold Steady..." : "Calibrate Neutral"}</button>}
-          <button className="button button--secondary" type="button" onClick={onReset}>Reset</button>
+          <button className="button button--secondary" type="button" onClick={() => { setCalibrating(false); onReset(); }}>Reset</button>
         </div>
       </section>
     </ScreenLayout>

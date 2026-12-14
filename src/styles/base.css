@@ -38,6 +38,8 @@
 * { box-sizing: border-box; }
 body { margin: 0; }
 #root {
+  display: flex;
+  flex-direction: column;
   min-height: 100vh;
   min-height: 100svh;
   background: radial-gradient(#eadeb8 0.8px, transparent 1px) 0 0 / 18px 18px, var(--paper);
@@ -88,6 +90,7 @@ kbd { border: 1.5px solid var(--ink); border-bottom-width: 3px; border-radius: .
 .screen {
   width: min(100%, 78rem);
   margin-inline: auto;
+  margin-block-end: auto;
   padding: max(clamp(1.2rem, 4vh, 3rem), env(safe-area-inset-top)) max(var(--gutter), env(safe-area-inset-right))
     max(2.25rem, env(safe-area-inset-bottom)) max(var(--gutter), env(safe-area-inset-left));
 }
@@ -116,7 +119,7 @@ kbd { border: 1.5px solid var(--ink); border-bottom-width: 3px; border-radius: .
 .eyebrow { display: flex; align-items: center; gap: .45rem; }
 .eyebrow::before { content: ""; width: 1.45rem; height: .36rem; border-radius: 1rem; background: var(--blue); transform: rotate(-6deg); flex-shrink: 0; }
 .stack { display: grid; grid-template-columns: minmax(0,1fr); gap: 1.1rem; }
-.panel, .score-card, .countdown-card, .forehead-card {
+.panel, .forehead-card {
   padding: clamp(1rem, 2.4vw, 1.65rem);
   border: var(--edge);
   border-radius: 1.35rem;

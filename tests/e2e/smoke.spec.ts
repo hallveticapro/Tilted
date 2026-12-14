@@ -23,8 +23,7 @@ async function seedCustomDeck(page: Page) {
 
 async function gotoApp(page: Page, path = "/") {
   await page.goto(path);
-  await page.waitForLoadState("networkidle");
-  await page.waitForTimeout(100);
+  await expect(page.getByRole("button", { name: "Quick Round" })).toBeVisible();
 }
 
 test("Quick Round smoke reaches Round Complete with Tilt Off and Correct", async ({ page }) => {
@@ -81,21 +80,53 @@ test("shared deck smoke imports a valid #deck= link and shows invalid shared dec
 
   await page.goto("/#deck=%");
   await page.reload();
-  await page.waitForLoadState("networkidle");
   await expect(page.getByRole("alert")).toContainText("That shared deck link could not be read.");
 });
 
-test("mobile landscape viewport smoke can reach the game screen", async ({ page }) => {
-  await seedCustomDeck(page);
-  await page.setViewportSize({ width: 844, height: 390 });
+test("small landscape phones fit long prompts, undo a pass and return to results after canceling replay", async ({ page }) => {
+  await page.setViewportSize({ width: 568, height: 320 });
+  const deck = {
+    ...customDeck,
+    name: "Long prompts",
+    cards: [
+      { id: "one", prompt: "The great underwater archaeological discovery" },
+      { id: "two", prompt: "A chocolate-covered strawberry" },
+    ],
+  };
+  await page.addInitScript((deck) => {
+    window.localStorage.setItem("tilted.customDecks.v1", JSON.stringify([deck]));
+  }, deck);
   await gotoApp(page);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Quick Round").click();
+  await button(deck.name).click();
+  await button("Tilt Off").click();
+  await button("Start Round").click();
+  const prompt = page.locator(".game-card h1");
+  const card = page.locator(".game-card");
+  await expect(button("Pass")).toBeVisible({ timeout: 6_000 });
+  const first = await prompt.innerText();
+  await page.evaluate(() => document.fonts.ready);
+  expect(await card.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+  await expect(page.getByRole("region", { name: "Card Actions" })).toBeInViewport({ ratio: 1 });
 
-  await page.getByRole("button", { name: "Quick Round" }).click();
-  await page.getByRole("button", { name: "E2E One Card", exact: true }).click();
-  await page.getByRole("button", { name: "Tilt Off" }).click();
-  await page.getByRole("button", { name: "Start Round" }).click();
-
-  await expect(page.getByRole("region", { name: "Card Actions" })).toBeVisible({ timeout: 6_000 });
+  await page.keyboard.press("ArrowLeft");
+  await expect(button("Pause")).toBeEnabled();
+  await expect(prompt).not.toHaveText(first);
+  expect(await card.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(1);
+  await page.keyboard.press("Escape");
+  await expect(button("Resume")).toBeFocused();
+  await button("Undo last").click();
+  await expect(button("Resume")).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(button("Pause")).toBeFocused();
+  await expect(prompt).toHaveText(first);
+  await button("Correct").click();
+  await button("Pass").click();
+  await expect(page.getByRole("region", { name: "Round score" })).toContainText("1 passed · 2 cards played");
+  await button("Play Again").click();
+  await button("Cancel").click();
+  await expect(page.getByRole("heading", { name: "Round Complete!" })).toBeVisible();
 });
 
 test("K-pop clues fit beneath song titles in mobile landscape and support touch scoring", async ({ page }) => {

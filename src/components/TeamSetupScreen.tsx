@@ -59,7 +59,7 @@ export function TeamSetupScreen({ onStart, onBack }: TeamSetupScreenProps) {
         <div className="team-game-options">
           <label><span className="field-label">Total rounds</span>
             <select value={totalRounds} onChange={(event) => setTurnsPerTeam(Number(event.target.value) / teams.length)}>
-              {[1, 2, 3, 4, 5].map((turns) => <option key={turns} value={turns * teams.length}>{turns * teams.length} rounds · {turns} per team</option>)}
+              {[1, 2, 3, 4, 5].map((turns) => <option key={turns} value={turns * teams.length}>{turns * teams.length} rounds</option>)}
             </select>
           </label>
           <label><span className="field-label">Optional target score</span>

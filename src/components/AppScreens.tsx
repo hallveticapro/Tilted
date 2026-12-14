@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { builtInDecks } from "../data/builtInDecks";
 import type { useMotionControls } from "../hooks/useMotionControls";
-import type { Screen } from "../services/appFlow";
+import type { NavigationScreen, Screen } from "../services/appFlow";
 import { getBestScore } from "../services/roundHistory";
 import { getActivePlayer, getActiveTeam } from "../services/teamSession";
 import type { Deck, GameMode, RoundResult, RoundSettings, TeamSession } from "../types";
@@ -38,7 +38,7 @@ interface AppScreensProps {
   gameNotice: string | null;
   frame: (content: ReactNode, showBanner?: boolean) => ReactNode;
   onClearHistory: () => void;
-  onGoToScreen: (screen: Screen) => void;
+  onGoToScreen: (screen: NavigationScreen) => void;
   onHomePlay: () => void;
   onTeamStart: (session: TeamSession) => void;
   onTeamQuit: () => void;
@@ -51,8 +51,7 @@ interface AppScreensProps {
   onSettingsChange: (settings: RoundSettings) => void;
   onStartRound: () => void;
   onContinueWithoutMotion: () => void;
-  onCancelLandscape: () => void;
-  onBeginCountdown: () => void;
+  onAdvanceStart: () => void;
   onCancelPreGame: () => void;
   onFinishCountdown: () => void;
   onRoundEnd: (result: RoundResult) => void;
@@ -92,8 +91,7 @@ export function AppScreens({
   onSettingsChange,
   onStartRound,
   onContinueWithoutMotion,
-  onCancelLandscape,
-  onBeginCountdown,
+  onAdvanceStart,
   onCancelPreGame,
   onFinishCountdown,
   onRoundEnd,
@@ -212,7 +210,7 @@ export function AppScreens({
   }
 
   if (screen === "landscape-gate") {
-    return frame(<LandscapeGateScreen onCancel={onCancelLandscape} onContinue={tiltModeEnabled ? undefined : onBeginCountdown} />, false);
+    return frame(<LandscapeGateScreen onCancel={onCancelPreGame} onContinue={tiltModeEnabled ? undefined : onAdvanceStart} />, false);
   }
 
   if (screen === "forehead-setup") {
@@ -221,7 +219,7 @@ export function AppScreens({
         movementDetected={motion.foreheadMovementDetected}
         soundEnabled={settings.soundEnabled}
         vibrationEnabled={settings.vibrationEnabled}
-        onReady={onBeginCountdown}
+        onReady={onAdvanceStart}
         onCancel={onCancelPreGame}
       />,
       false,

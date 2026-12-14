@@ -59,7 +59,7 @@ export function EndRoundScreen({
           <div className="recap-score__total"><strong>{score}</strong><span>correct</span></div>
           <div className="recap-score__details">
             <p>{score > 0 ? "Nice teamwork!" : "Ready for another go?"}</p>
-            <span>{result.passedCards.length} passed · {attempted} cards played</span>
+            <span>{result.passedCards.length} passed · {attempted} {attempted === 1 ? "card" : "cards"} played</span>
             {bestScore !== undefined && <small>Deck best: {bestScore} <span>across all round lengths</span></small>}
             {teamName && <small className="result-team-note">Scored for {teamName}.</small>}
           </div>

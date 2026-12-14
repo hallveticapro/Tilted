@@ -95,3 +95,16 @@ it("keeps a muted player's music preference and prevents preview playback", () =
   expect(screen.getByRole("button", { name: "Test sound" })).toBeDisabled();
   expect(screen.getByRole("slider", { name: "Volume" })).toBeDisabled();
 });
+
+it("keeps long subcategories readable and selectable without expanding the full list", () => {
+  const longName = "Organisms in their environment";
+  const change = vi.fn();
+  render(<RoundSetupScreen deck={{ ...deck, cards: [{ ...deck.cards[0], category: longName }, deck.cards[1]] }}
+    settings={settings} motionError={null} onSettingsChange={change} onStartRound={vi.fn()}
+    onChooseDeck={vi.fn()} onContinueWithoutMotion={vi.fn()} onTestMotion={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Advanced Settings" }));
+  expect(screen.getByText(longName)).not.toBeVisible();
+  fireEvent.click(screen.getByText("Subcategory", { selector: "summary span" }));
+  fireEvent.click(screen.getByRole("radio", { name: longName }));
+  expect(change).toHaveBeenCalledWith({ ...settings, subcategoryFilter: longName });
+});
