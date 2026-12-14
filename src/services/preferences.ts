@@ -24,11 +24,10 @@ function saveBooleanPreference(key: string, value: boolean, storage?: Storage): 
 
 export function loadReverseTilt(storage?: Storage): boolean {
   const browserStorage = getBrowserStorage(storage);
-  const stored =
-    readStoredValue(browserStorage, REVERSE_TILT_KEY) ??
-    readStoredValue(browserStorage, LEGACY_REVERSE_TILT_KEY);
-  if (stored !== null) {
-    writeStoredValue(browserStorage, REVERSE_TILT_KEY, stored);
+  const current = readStoredValue(browserStorage, REVERSE_TILT_KEY);
+  if (current !== null) return current === "true";
+  const stored = readStoredValue(browserStorage, LEGACY_REVERSE_TILT_KEY);
+  if (stored !== null && writeStoredValue(browserStorage, REVERSE_TILT_KEY, stored)) {
     removeStoredValue(browserStorage, LEGACY_REVERSE_TILT_KEY);
   }
   return stored === "true";

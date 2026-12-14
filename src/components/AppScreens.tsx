@@ -1,8 +1,8 @@
 import type { ReactNode } from "react";
 import { builtInDecks } from "../data/builtInDecks";
 import type { useMotionControls } from "../hooks/useMotionControls";
-import type { useRoundDisplay } from "../hooks/useRoundDisplay";
 import type { Screen } from "../services/appFlow";
+import { getBestScore } from "../services/roundHistory";
 import { getActivePlayer, getActiveTeam } from "../services/teamSession";
 import type { Deck, GameMode, RoundResult, RoundSettings, TeamSession } from "../types";
 import { CountdownScreen } from "./CountdownScreen";
@@ -27,7 +27,6 @@ interface AppScreensProps {
   selectedDeck: Deck;
   settings: RoundSettings;
   motion: ReturnType<typeof useMotionControls>;
-  roundDisplay: ReturnType<typeof useRoundDisplay>;
   tiltModeEnabled: boolean;
   gameMode: GameMode;
   teamSession: TeamSession | null;
@@ -68,7 +67,6 @@ export function AppScreens({
   selectedDeck,
   settings,
   motion,
-  roundDisplay: _roundDisplay,
   tiltModeEnabled,
   gameMode,
   teamSession,
@@ -193,7 +191,8 @@ export function AppScreens({
       <RoundSetupScreen
         deck={selectedDeck}
         settings={settings}
-        motionError={motion.error}
+        motionError={tiltModeEnabled ? motion.error : null}
+        requestingPermission={motion.permission === "requesting" && tiltModeEnabled}
         onSettingsChange={onSettingsChange}
         onStartRound={onStartRound}
         onContinueWithoutMotion={onContinueWithoutMotion}
@@ -204,7 +203,7 @@ export function AppScreens({
   }
 
   if (screen === "landscape-gate") {
-    return frame(<LandscapeGateScreen onCancel={onCancelLandscape} />, false);
+    return frame(<LandscapeGateScreen onCancel={onCancelLandscape} onContinue={tiltModeEnabled ? undefined : onBeginCountdown} />, false);
   }
 
   if (screen === "forehead-setup") {
@@ -260,13 +259,7 @@ export function AppScreens({
         onHome={() => onGoToScreen("home")}
         onNextRound={teamSession ? onNextTeamRound : undefined}
         teamName={roundResult.teamName}
-        bestScore={history.reduce(
-          (best, result) =>
-            result.deckId === roundResult.deckId
-              ? Math.max(best, result.correctCards.length)
-              : best,
-          0,
-        )}
+        bestScore={getBestScore(history, roundResult.deckId)}
       />,
     );
   }

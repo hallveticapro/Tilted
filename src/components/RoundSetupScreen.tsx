@@ -1,11 +1,13 @@
 import { useState } from "react";
 import type { Deck, RoundSettings } from "../types";
+import { getRoundCards, tiltThresholds } from "../services/roundSettings";
 import { ScreenLayout } from "./ScreenLayout";
 
 interface RoundSetupScreenProps {
   deck: Deck;
   settings: RoundSettings;
   motionError: string | null;
+  requestingPermission?: boolean;
   onSettingsChange: (settings: RoundSettings) => void;
   onStartRound: () => void;
   onContinueWithoutMotion: () => void;
@@ -14,16 +16,11 @@ interface RoundSetupScreenProps {
 }
 
 const durations: RoundSettings["durationSeconds"][] = [30, 60, 90, 120];
-const thresholds: Record<RoundSettings["sensitivityPreset"], number> = {
-  gentle: 32,
-  standard: 40,
-  deliberate: 48,
-};
-
 export function RoundSetupScreen({
   deck,
   settings,
   motionError,
+  requestingPermission,
   onSettingsChange,
   onStartRound,
   onContinueWithoutMotion,
@@ -36,11 +33,8 @@ export function RoundSetupScreen({
   const subcategories = Array.from(
     new Set(deck.cards.map(({ category }) => category).filter((category): category is string => Boolean(category))),
   );
-  const eligibleCardCount = deck.cards.filter(
-    (card) =>
-      (settings.difficultyFilter === "all" || card.difficulty === settings.difficultyFilter) &&
-      (!settings.subcategoryFilter || card.category === settings.subcategoryFilter),
-  ).length;
+  const eligibleCardCount = getRoundCards(deck, settings).length;
+  const tiltOn = settings.gameplayStyle === "forehead" && settings.motionEnabled;
 
   return (
     <ScreenLayout
@@ -58,14 +52,16 @@ export function RoundSetupScreen({
           <h2>Play Style</h2>
           <div className="segmented-control segmented-control--two" role="group" aria-label="Play Style">
             <button
-              className={settings.gameplayStyle === "forehead" && settings.motionEnabled ? "is-selected" : ""}
+              aria-pressed={tiltOn}
+              className={tiltOn ? "is-selected" : ""}
               type="button"
               onClick={() => update({ gameplayStyle: "forehead", motionEnabled: true })}
             >
               Tilt On
             </button>
             <button
-              className={settings.gameplayStyle === "review" || !settings.motionEnabled ? "is-selected" : ""}
+              aria-pressed={!tiltOn}
+              className={!tiltOn ? "is-selected" : ""}
               type="button"
               onClick={() => update({ gameplayStyle: "review", motionEnabled: false })}
             >
@@ -78,6 +74,7 @@ export function RoundSetupScreen({
           <div className="segmented-control" role="group" aria-label="Round Length">
             {durations.map((duration) => (
               <button
+                aria-pressed={settings.durationSeconds === duration}
                 className={settings.durationSeconds === duration ? "is-selected" : ""}
                 key={duration}
                 type="button"
@@ -126,13 +123,13 @@ export function RoundSetupScreen({
 
         {showAdvancedSettings && (
           <section className="advanced-settings-panel stack" id="advanced-round-settings">
-            {settings.gameplayStyle === "forehead" && settings.motionEnabled && (
+            {tiltOn && (
               <p className="muted motion-start-note">
                 Motion access will be requested when you start. During play, tilt down for
                 Correct and up to Pass.
               </p>
             )}
-            {settings.gameplayStyle === "forehead" && settings.motionEnabled && (
+            {tiltOn && (
               <label className="toggle-row">
                 <span>
                   <strong>Reverse Tilt Directions</strong>
@@ -146,7 +143,7 @@ export function RoundSetupScreen({
                 />
               </label>
             )}
-            {settings.gameplayStyle === "forehead" && settings.motionEnabled && (
+            {tiltOn && (
               <button className="button button--secondary" type="button" onClick={onTestMotion}>
                 Test Motion Controls
               </button>
@@ -163,16 +160,17 @@ export function RoundSetupScreen({
                 onChange={(event) => update({ fullscreenEnabled: event.target.checked })}
               />
             </label>
-            {settings.gameplayStyle === "forehead" && settings.motionEnabled && (
+            {tiltOn && (
               <div>
                 <h2>Tilt Sensitivity</h2>
                 <div className="segmented-control segmented-control--three" role="group" aria-label="Tilt Sensitivity">
-                  {(Object.keys(thresholds) as RoundSettings["sensitivityPreset"][]).map((preset) => (
+                  {(Object.keys(tiltThresholds) as RoundSettings["sensitivityPreset"][]).map((preset) => (
                     <button
+                      aria-pressed={settings.sensitivityPreset === preset}
                       className={settings.sensitivityPreset === preset ? "is-selected" : ""}
                       key={preset}
                       type="button"
-                      onClick={() => update({ sensitivityPreset: preset, tiltThreshold: thresholds[preset] })}
+                      onClick={() => update({ sensitivityPreset: preset, tiltThreshold: tiltThresholds[preset] })}
                     >
                       {preset[0].toUpperCase() + preset.slice(1)}
                     </button>
@@ -238,14 +236,14 @@ export function RoundSetupScreen({
           <div className="notice notice--warning stack">
             <p>{motionError}</p>
             {settings.motionEnabled && (
-              <button className="button button--secondary" type="button" onClick={onContinueWithoutMotion}>
+              <button className="button button--secondary" type="button" disabled={eligibleCardCount === 0} onClick={onContinueWithoutMotion}>
                 Continue With Buttons
               </button>
             )}
           </div>
         )}
-        <button className="button button--primary button--large" type="button" disabled={eligibleCardCount === 0} onClick={onStartRound}>
-          Start Round
+        <button className="button button--primary button--large" type="button" disabled={eligibleCardCount === 0 || requestingPermission} onClick={onStartRound}>
+          {requestingPermission ? "Waiting for permission…" : "Start Round"}
         </button>
       </section>
     </ScreenLayout>

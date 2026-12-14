@@ -1,12 +1,13 @@
-import { useCallback, useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
 import { AppScreens } from "./components/AppScreens";
 import { PwaBanner } from "./components/PwaBanner";
 import { SharedDeckNotice } from "./components/SharedDeckNotice";
 import { builtInDecks } from "./data/builtInDecks";
-import { useLandscapeOrientation } from "./hooks/useLandscapeOrientation";
+import { getIsPortrait, useLandscapeOrientation } from "./hooks/useLandscapeOrientation";
 import { useMotionControls } from "./hooks/useMotionControls";
 import { useRoundDisplay } from "./hooks/useRoundDisplay";
 import { usePwaStatus } from "./hooks/usePwaStatus";
+import { tiltThresholds } from "./services/roundSettings";
 import { primeAudio } from "./services/audio";
 import {
   appFlowReducer,
@@ -35,8 +36,6 @@ import {
 } from "./services/preferences";
 import type { Deck, GameMode, RoundResult, RoundSettings, TeamSession } from "./types";
 
-const DEFAULT_THRESHOLD = 40;
-
 function App() {
   const [flow, dispatchFlow] = useReducer(appFlowReducer, initialAppFlowState);
   const { screen, pendingStart } = flow;
@@ -52,22 +51,25 @@ function App() {
   const [teamSession, setTeamSession] = useState<TeamSession | null>(null);
   const [gameNotice, setGameNotice] = useState<string | null>(null);
   const [sharedDeckImport, setSharedDeckImport] = useState(() => readSharedDeckFromLocation());
-  const [settings, setSettings] = useState<RoundSettings>(() => ({
-    deckId: builtInDecks[0].id,
-    durationSeconds: 60,
-    motionEnabled: true,
-    reverseTilt: loadReverseTilt(),
-    tiltThreshold: DEFAULT_THRESHOLD,
-    sensitivityPreset: loadSensitivity(),
-    soundEnabled: loadSoundEffects(),
-    vibrationEnabled: loadVibration(),
-    gameplayStyle: "forehead",
-    difficultyFilter: "all",
-    subcategoryFilter: "",
-    cycleDeck: false,
-    passLimit: null,
-    fullscreenEnabled: false,
-  }));
+  const [settings, setSettings] = useState<RoundSettings>(() => {
+    const sensitivityPreset = loadSensitivity();
+    return {
+      deckId: builtInDecks[0].id,
+      durationSeconds: 60,
+      motionEnabled: true,
+      reverseTilt: loadReverseTilt(),
+      tiltThreshold: tiltThresholds[sensitivityPreset],
+      sensitivityPreset,
+      soundEnabled: loadSoundEffects(),
+      vibrationEnabled: loadVibration(),
+      gameplayStyle: "forehead",
+      difficultyFilter: "all",
+      subcategoryFilter: "",
+      cycleDeck: false,
+      passLimit: null,
+      fullscreenEnabled: false,
+    };
+  });
   const tiltModeEnabled = settings.gameplayStyle === "forehead" && settings.motionEnabled;
 
   const decks = useMemo(
@@ -78,11 +80,33 @@ function App() {
   const isPortrait = useLandscapeOrientation();
   const motion = useMotionControls({
     enabled: tiltModeEnabled,
+    listening: ["motion-test", "forehead-setup", "countdown", "game"].includes(screen),
     reverseTilt: settings.reverseTilt,
     threshold: settings.tiltThreshold,
     publishSamples: screen === "motion-test",
   });
-  const roundDisplay = useRoundDisplay();
+  const { release, engage } = useRoundDisplay();
+  const { beginForeheadSetup, startCalibration, finishCalibration, resetActions, resetCalibration, permission } = motion;
+  const pendingPermission = useRef<symbol | null>(null);
+  const cancelPermission = () => {
+    if (pendingPermission.current) {
+      pendingPermission.current = null;
+      void release();
+    }
+  };
+  useEffect(() => {
+    const main = document.querySelector("main");
+    if (main) {
+      main.tabIndex = -1;
+      main.focus({ preventScroll: true });
+      document.scrollingElement?.scrollTo?.(0, 0);
+    }
+  }, [screen]);
+  useEffect(() => {
+    const onHashChange = () => setSharedDeckImport(readSharedDeckFromLocation());
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
   const pwa = usePwaStatus();
   const pwaBanner = (
     <PwaBanner
@@ -100,6 +124,7 @@ function App() {
     window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
   };
   const goToScreen = (nextScreen: Screen) => {
+    cancelPermission();
     dispatchFlow({ type: "go", screen: nextScreen });
   };
   const dismissSharedDeckImport = () => {
@@ -128,63 +153,64 @@ function App() {
   const withPwaBanner = (content: ReactNode, showBanner = true) => (
     <>
       {content}
-      <SharedDeckNotice
+      {screen === "home" && <SharedDeckNotice
         importResult={sharedDeckImport}
         onImport={importSharedDeck}
         onDismiss={dismissSharedDeckImport}
-      />
-      {showBanner ? pwaBanner : null}
+      />}
+      {showBanner && screen !== "editor" ? pwaBanner : null}
     </>
   );
 
   const updateSettings = (nextSettings: RoundSettings) => {
-    saveReverseTilt(nextSettings.reverseTilt);
-    saveSensitivity(nextSettings.sensitivityPreset);
-    saveSoundEffects(nextSettings.soundEnabled);
-    saveVibration(nextSettings.vibrationEnabled);
+    cancelPermission();
+    if (nextSettings.reverseTilt !== settings.reverseTilt) saveReverseTilt(nextSettings.reverseTilt);
+    if (nextSettings.sensitivityPreset !== settings.sensitivityPreset) saveSensitivity(nextSettings.sensitivityPreset);
+    if (nextSettings.soundEnabled !== settings.soundEnabled) saveSoundEffects(nextSettings.soundEnabled);
+    if (nextSettings.vibrationEnabled !== settings.vibrationEnabled) saveVibration(nextSettings.vibrationEnabled);
     setSettings(nextSettings);
   };
 
   const startGame = useCallback(() => {
-    motion.resetActions();
+    resetActions();
     setRoundResult(null);
     dispatchFlow({ type: "start-game" });
-  }, [motion.resetActions]);
+  }, [resetActions]);
 
   const continueToRound = useCallback(
     (destination: RoundStartDestination) => {
       if (destination === "forehead-setup") {
-        motion.beginForeheadSetup();
+        beginForeheadSetup();
         dispatchFlow({ type: "continue-to-round", destination: "forehead-setup" });
       } else {
         if (
           tiltModeEnabled &&
-          motion.permission === "granted"
+          permission === "granted"
         ) {
-          motion.startCalibration();
+          startCalibration();
         }
         dispatchFlow({ type: "continue-to-round", destination: "countdown" });
       }
     },
     [
-      motion.beginForeheadSetup,
-      motion.permission,
-      motion.startCalibration,
+      beginForeheadSetup,
+      permission,
+      startCalibration,
       tiltModeEnabled,
     ],
   );
   const beginCountdown = useCallback(() => continueToRound("countdown"), [continueToRound]);
   const cancelPreGame = useCallback(() => {
-    void roundDisplay.release();
-    motion.resetCalibration();
+    void release();
+    resetCalibration();
     dispatchFlow({ type: "cancel-pre-game" });
-  }, [motion.resetCalibration, roundDisplay.release]);
+  }, [resetCalibration, release]);
   const finishCountdown = useCallback(() => {
     if (
       tiltModeEnabled &&
-      motion.permission === "granted"
+      permission === "granted"
     ) {
-      const calibrated = motion.finishCalibration();
+      const calibrated = finishCalibration();
       setGameNotice(
         calibrated
           ? null
@@ -195,23 +221,19 @@ function App() {
     }
     startGame();
   }, [
-    motion.finishCalibration,
-    motion.permission,
+    finishCalibration,
+    permission,
     tiltModeEnabled,
     startGame,
   ]);
 
-  const startWhenLandscape = useCallback(
-    (destination: RoundStartDestination, cancelScreen: Screen) => {
-      if (isPortrait) {
-        dispatchFlow({ type: "request-round-start", destination, cancelScreen, isPortrait });
-        return;
-      }
-
+  const startWhenLandscape = (destination: RoundStartDestination, cancelScreen: Screen) => {
+    if (getIsPortrait()) {
+      dispatchFlow({ type: "request-round-start", destination, cancelScreen, isPortrait: true });
+    } else {
       continueToRound(destination);
-    },
-    [continueToRound, isPortrait],
-  );
+    }
+  };
 
   useEffect(() => {
     if (screen !== "landscape-gate" || isPortrait || !pendingStart) {
@@ -219,39 +241,40 @@ function App() {
     }
 
     const { destination } = pendingStart;
-    dispatchFlow({ type: "landscape-ready" });
     continueToRound(destination);
   }, [continueToRound, isPortrait, pendingStart, screen]);
 
-  const startRound = async () => {
-    void roundDisplay.engage(settings.fullscreenEnabled);
-    if (settings.soundEnabled) {
-      void primeAudio();
-    }
-    setRoundResult(null);
-    motion.resetCalibration();
+  const prepareRound = () => {
+    void engage(settings.fullscreenEnabled);
+    if (settings.soundEnabled) void primeAudio();
+    resetCalibration();
+  };
 
+  const startRound = async () => {
+    if (pendingPermission.current) return;
+    prepareRound();
     if (!tiltModeEnabled) {
       startWhenLandscape("countdown", "setup");
       return;
     }
 
-    const granted =
-      motion.permission === "granted" ? true : await motion.requestPermission();
-    if (granted) {
-      startWhenLandscape("forehead-setup", "setup");
-    } else {
-      void roundDisplay.release();
+    if (permission !== "granted") {
+      const request = Symbol();
+      pendingPermission.current = request;
+      const granted = await motion.requestPermission();
+      if (pendingPermission.current !== request) return;
+      pendingPermission.current = null;
+      if (!granted) {
+        void release();
+        return;
+      }
     }
+    startWhenLandscape("forehead-setup", "setup");
   };
 
   const continueWithoutMotion = () => {
-    void roundDisplay.engage(settings.fullscreenEnabled);
-    if (settings.soundEnabled) {
-      void primeAudio();
-    }
-    const nextSettings = { ...settings, gameplayStyle: "review" as const, motionEnabled: false };
-    updateSettings(nextSettings);
+    updateSettings({ ...settings, gameplayStyle: "review", motionEnabled: false });
+    prepareRound();
     startWhenLandscape("countdown", "setup");
   };
 
@@ -260,7 +283,7 @@ function App() {
       setVirtualDeck(null);
     }
     setSelectedDeckId(deckId);
-    updateSettings({ ...settings, deckId, subcategoryFilter: "" });
+    setSettings({ ...settings, deckId, difficultyFilter: "all", subcategoryFilter: "" });
     dispatchFlow({ type: "choose-deck", teamActive: Boolean(teamSession) });
   };
 
@@ -276,7 +299,7 @@ function App() {
     };
     setVirtualDeck(deck);
     setSelectedDeckId(deck.id);
-    updateSettings({ ...settings, deckId: deck.id, subcategoryFilter: "" });
+    setSettings({ ...settings, deckId: deck.id, difficultyFilter: "all", subcategoryFilter: "" });
     dispatchFlow({ type: "choose-deck", teamActive: Boolean(teamSession) });
   };
 
@@ -294,20 +317,8 @@ function App() {
   };
 
   const playAgain = () => {
-    void roundDisplay.engage(settings.fullscreenEnabled);
-    if (settings.soundEnabled) {
-      void primeAudio();
-    }
-    setRoundResult(null);
-    if (
-      tiltModeEnabled &&
-      motion.permission === "granted"
-    ) {
-      motion.resetCalibration();
-      startWhenLandscape("forehead-setup", "results");
-      return;
-    }
-    startWhenLandscape("countdown", "results");
+    prepareRound();
+    startWhenLandscape(tiltModeEnabled && permission === "granted" ? "forehead-setup" : "countdown", "results");
   };
 
   const clearHistory = () => {
@@ -334,8 +345,8 @@ function App() {
   };
 
   const resetMotionDiagnostics = () => {
-    motion.resetCalibration();
-    motion.resetActions();
+    resetCalibration();
+    resetActions();
   };
 
   const closeMotionDiagnostics = () => {
@@ -344,13 +355,13 @@ function App() {
   };
 
   const cancelLandscapeGate = () => {
-    void roundDisplay.release();
-    motion.resetCalibration();
+    void release();
+    resetCalibration();
     dispatchFlow({ type: "cancel-landscape" });
   };
 
   const finishRound = (result: RoundResult) => {
-    void roundDisplay.release();
+    void release();
     const nextHistory = addRoundToHistory(result);
     setHistory(nextHistory);
     setRoundResult(result);
@@ -364,8 +375,8 @@ function App() {
   };
 
   const quitRound = () => {
-    void roundDisplay.release();
-    motion.resetActions();
+    void release();
+    resetActions();
     setRoundResult(null);
     goToScreen("setup");
   };
@@ -377,7 +388,6 @@ function App() {
       selectedDeck={selectedDeck}
       settings={settings}
       motion={motion}
-      roundDisplay={roundDisplay}
       tiltModeEnabled={tiltModeEnabled}
       gameMode={gameMode}
       teamSession={teamSession}

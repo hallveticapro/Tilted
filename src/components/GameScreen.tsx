@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTimer } from "../hooks/useTimer";
+import { getRoundCards } from "../services/roundSettings";
 import { playOutcomeSound } from "../services/audio";
 import type {
   Card,
@@ -74,15 +75,7 @@ export function GameScreen({
   teamName,
   playerName,
 }: GameScreenProps) {
-  const eligibleCards = useMemo(
-    () =>
-      deck.cards.filter(
-        (card) =>
-          (settings.difficultyFilter === "all" || card.difficulty === settings.difficultyFilter) &&
-          (!settings.subcategoryFilter || card.category === settings.subcategoryFilter),
-      ),
-    [deck.cards, settings.difficultyFilter, settings.subcategoryFilter],
-  );
+  const eligibleCards = useMemo(() => getRoundCards(deck, settings), [deck, settings]);
   const [cards, setCards] = useState(() => shuffleCards(eligibleCards));
   const [cardIndex, setCardIndex] = useState(0);
   const [score, setScore] = useState(0);
@@ -94,7 +87,6 @@ export function GameScreen({
   const finishedRef = useRef(false);
   const handledMotionActionRef = useRef(0);
   const feedbackTimeoutRef = useRef<number | null>(null);
-  const completionTimeoutRef = useRef<number | null>(null);
   const inputLockedRef = useRef(false);
 
   const finishRound = useCallback(
@@ -116,14 +108,14 @@ export function GameScreen({
     [deck, gameMode, onRoundEnd, playerName, settings.durationSeconds, teamId, teamName],
   );
 
-  const { remainingSeconds, isPaused, togglePause } = useTimer({
+  const { remainingSeconds, isPaused, togglePause, canScore } = useTimer({
     durationSeconds: settings.durationSeconds,
     onExpire: finishRound,
   });
 
   const recordOutcome = useCallback(
     (outcome: CardOutcome) => {
-      if (finishedRef.current || isPaused || inputLockedRef.current) {
+      if (finishedRef.current || !canScore() || inputLockedRef.current) {
         return;
       }
       inputLockedRef.current = true;
@@ -134,21 +126,15 @@ export function GameScreen({
         return;
       }
 
-      const nextOutcomes = [...outcomesRef.current, { card, outcome }];
-      outcomesRef.current = nextOutcomes;
+      outcomesRef.current.push({ card, outcome });
       setFeedback(outcome);
       setShowAnswer(false);
-      if (feedbackTimeoutRef.current !== null) {
-        window.clearTimeout(feedbackTimeoutRef.current);
-      }
-      feedbackTimeoutRef.current = window.setTimeout(() => {
-        setFeedback(null);
-        inputLockedRef.current = false;
-        feedbackTimeoutRef.current = null;
-      }, FEEDBACK_DURATION_MS);
-
       if (settings.vibrationEnabled && typeof navigator.vibrate === "function") {
-        navigator.vibrate(outcome === "correct" ? 70 : [45, 35, 45]);
+        try {
+          navigator.vibrate(outcome === "correct" ? 55 : [30, 35, 30]);
+        } catch {
+          // Device policy may block haptics even when the API exists.
+        }
       }
       if (settings.soundEnabled) {
         playOutcomeSound(outcome);
@@ -164,13 +150,26 @@ export function GameScreen({
         outcome === "pass" &&
         settings.passLimit !== null &&
         passCount + 1 >= settings.passLimit;
-      if (reachedPassLimit || (cardIndex + 1 >= cards.length && !settings.cycleDeck)) {
-        completionTimeoutRef.current = window.setTimeout(() => {
-          finishRound(nextOutcomes);
-          completionTimeoutRef.current = null;
-        }, FEEDBACK_DURATION_MS);
-      } else if (cardIndex + 1 >= cards.length) {
-        setCards(shuffleCards(eligibleCards));
+      const deckFinished = cardIndex + 1 >= cards.length;
+      const roundFinished = reachedPassLimit || (deckFinished && !settings.cycleDeck);
+      feedbackTimeoutRef.current = window.setTimeout(() => {
+        feedbackTimeoutRef.current = null;
+        if (roundFinished) {
+          finishRound();
+        } else {
+          setFeedback(null);
+          inputLockedRef.current = false;
+        }
+      }, FEEDBACK_DURATION_MS);
+
+      if (roundFinished) return;
+      if (deckFinished) {
+        const next = shuffleCards(eligibleCards);
+        if (next.length > 1 && next[0].id === card.id) {
+          const swap = 1 + Math.floor(Math.random() * (next.length - 1));
+          [next[0], next[swap]] = [next[swap], next[0]];
+        }
+        setCards(next);
         setCardIndex(0);
       } else {
         setCardIndex((current) => current + 1);
@@ -181,7 +180,7 @@ export function GameScreen({
       cards,
       eligibleCards,
       finishRound,
-      isPaused,
+      canScore,
       passCount,
       settings.cycleDeck,
       settings.passLimit,
@@ -194,9 +193,6 @@ export function GameScreen({
     () => () => {
       if (feedbackTimeoutRef.current !== null) {
         window.clearTimeout(feedbackTimeoutRef.current);
-      }
-      if (completionTimeoutRef.current !== null) {
-        window.clearTimeout(completionTimeoutRef.current);
       }
     },
     [],
@@ -213,13 +209,15 @@ export function GameScreen({
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented) return;
+      if (event.target instanceof HTMLElement && event.target.matches("input, select, textarea, [contenteditable]")) return;
       if (event.key === "ArrowRight") {
         event.preventDefault();
         recordOutcome("correct");
       } else if (event.key === "ArrowLeft") {
         event.preventDefault();
         recordOutcome("pass");
-      } else if (event.code === "Space") {
+      } else if (event.code === "Space" || event.key === "Escape") {
         event.preventDefault();
         togglePause();
       }

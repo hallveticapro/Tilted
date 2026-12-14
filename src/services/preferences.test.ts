@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
   loadReverseTilt,
   loadClassroomOnly,
@@ -47,4 +47,15 @@ describe("preferences", () => {
     expect(loadClassroomOnly()).toBe(true);
     expect(localStorage.getItem(CLASSROOM_ONLY_KEY)).toBe("true");
   });
+});
+
+it("keeps the previous namespace when preference migration runs out of storage", () => {
+  const previous = ["tilt", "frenzy.reverseTilt.v1"].join("");
+  const storage = {
+    getItem: (key: string) => key === previous ? "true" : null,
+    setItem: () => { throw new DOMException("Storage full", "QuotaExceededError"); },
+    removeItem: vi.fn(),
+  } as unknown as Storage;
+  expect(loadReverseTilt(storage)).toBe(true);
+  expect(storage.removeItem).not.toHaveBeenCalled();
 });

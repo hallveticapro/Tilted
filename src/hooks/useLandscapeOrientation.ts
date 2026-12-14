@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 
 const PORTRAIT_QUERY = "(orientation: portrait)";
 
-function getIsPortrait(): boolean {
+export function getIsPortrait(): boolean {
   if (typeof window === "undefined") {
     return false;
   }

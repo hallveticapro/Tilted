@@ -243,3 +243,56 @@ describe("GameScreen", () => {
     expect(screen.getByRole("heading")).toHaveClass("game-card__prompt--extra-long");
   });
 });
+
+describe("round invariants", () => {
+  it("never loses or duplicates a card during shuffle", () => {
+    for (let length = 0; length <= 500; length += 5) {
+      const cards = Array.from({ length }, (_, id) => id);
+      const shuffled = shuffleCards(cards);
+      expect(shuffled.sort((a, b) => a - b)).toEqual(cards);
+      expect(new Set(shuffled).size).toBe(length);
+    }
+  });
+
+  it("ignores auto-repeat and stops exactly at the pass limit during cycling", () => {
+    vi.useFakeTimers();
+    try {
+      const finish = vi.fn();
+      render(<GameScreen deck={deck} settings={{ ...settings, cycleDeck: true, passLimit: 3 }}
+        motionStatus="off" motionAction={null} onRoundEnd={finish} onQuit={vi.fn()} />);
+      for (let index = 0; index < 3; index++) {
+        fireEvent.keyDown(window, { key: "ArrowRight", repeat: true });
+        fireEvent.keyDown(window, { key: "ArrowLeft" });
+        fireEvent.click(screen.getByRole("button", { name: "Correct" }));
+        act(() => vi.advanceTimersByTime(500));
+      }
+      act(() => vi.advanceTimersByTime(30000));
+      expect(finish).toHaveBeenCalledOnce();
+      expect(finish.mock.calls[0][0]).toMatchObject({
+        correctCards: [],
+        passedCards: [deck.cards[0], deck.cards[0], deck.cards[0]],
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("avoids repeating the boundary card across shuffles when there is a choice", () => {
+    vi.useFakeTimers();
+    const random = vi.spyOn(Math, "random").mockReturnValueOnce(0).mockReturnValue(0.99);
+    try {
+      render(<GameScreen deck={{ ...deck, cards: [...deck.cards, { id: "new", prompt: "Second" }] }}
+        settings={{ ...settings, cycleDeck: true }} motionStatus="off" motionAction={null}
+        onRoundEnd={vi.fn()} onQuit={vi.fn()} />);
+      for (let index = 0; index < 5; index++) {
+        const prompt = screen.getByRole("heading").textContent;
+        fireEvent.keyDown(window, { key: "ArrowRight" });
+        act(() => vi.advanceTimersByTime(500));
+        expect(screen.getByRole("heading").textContent).not.toBe(prompt);
+      }
+    } finally {
+      random.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+});

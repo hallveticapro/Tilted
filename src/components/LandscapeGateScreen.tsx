@@ -2,9 +2,10 @@ import { ScreenLayout } from "./ScreenLayout";
 
 interface LandscapeGateScreenProps {
   onCancel: () => void;
+  onContinue?: () => void;
 }
 
-export function LandscapeGateScreen({ onCancel }: LandscapeGateScreenProps) {
+export function LandscapeGateScreen({ onCancel, onContinue }: LandscapeGateScreenProps) {
   return (
     <ScreenLayout
       title="Turn your phone sideways"
@@ -29,6 +30,11 @@ export function LandscapeGateScreen({ onCancel }: LandscapeGateScreenProps) {
             Screen not rotating? Disable Portrait Orientation Lock on iPhone or turn on
             Auto-rotate on Android, then turn the phone sideways again.
           </p>
+          {onContinue && (
+            <button className="button button--primary" type="button" onClick={onContinue}>
+              Play in portrait
+            </button>
+          )}
         </div>
       </section>
     </ScreenLayout>

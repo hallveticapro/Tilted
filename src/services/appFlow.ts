@@ -50,7 +50,7 @@ export const initialAppFlowState: AppFlowState = {
 export function appFlowReducer(state: AppFlowState, event: AppFlowEvent): AppFlowState {
   switch (event.type) {
     case "go":
-      return { ...state, screen: event.screen };
+      return { screen: event.screen, pendingStart: null };
     case "request-round-start":
       return event.isPortrait
         ? {

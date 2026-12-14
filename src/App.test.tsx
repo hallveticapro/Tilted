@@ -186,4 +186,57 @@ describe("App landscape gate", () => {
     expect(screen.queryByLabelText("Shared deck import")).not.toBeInTheDocument();
     expect(window.location.hash).toBe("");
   });
+
+  it("keeps the completed round when a portrait replay is canceled", () => {
+    setViewport(844, 390);
+    localStorage.setItem("tilted.customDecks.v1", JSON.stringify([
+      { id: "one", name: "Test sprint", cards: [{ id: "single", prompt: "Comet" }] },
+    ]));
+    render(<App />);
+    const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    click("Quick Round");
+    click("Test sprint");
+    click("Tilt Off");
+    click("Start Round");
+    for (let step = 0; step < 3; step++) act(() => vi.advanceTimersByTime(1000));
+    click("Correct");
+    act(() => vi.advanceTimersByTime(500));
+    setViewport(390, 844);
+    click("Play Again");
+    click("Cancel");
+    expect(screen.getByRole("heading", { name: "Round Complete!" })).toBeVisible();
+    expect(screen.getByText("Comet")).toBeVisible();
+    expect(JSON.parse(localStorage.getItem("tilted.roundHistory.v1") ?? "[]")).toHaveLength(1);
+  });
+
+  it("ignores a late motion permission after leaving setup", async () => {
+    let resolvePermission!: (result: PermissionState) => void;
+    const permission = new Promise<PermissionState>((resolve) => { resolvePermission = resolve; });
+    Object.defineProperty(window, "DeviceOrientationEvent", {
+      configurable: true,
+      value: class { static requestPermission = () => permission; },
+    });
+    setViewport(844, 390);
+    render(<App />);
+    const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    click("Quick Round");
+    click("4th Grade Math Review");
+    click("Start Round");
+    click("Change Deck");
+    await act(async () => { resolvePermission("granted"); });
+    expect(screen.getByRole("heading", { name: "Choose a Deck" })).toBeVisible();
+  });
+
+  it("lets button-only players with rotation locked start in portrait", () => {
+    setViewport(390, 844);
+    render(<App />);
+    const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    click("Quick Round");
+    click("4th Grade Math Review");
+    click("Tilt Off");
+    click("Start Round");
+    click("Play in portrait");
+    for (let step = 0; step < 3; step++) act(() => vi.advanceTimersByTime(1000));
+    expect(screen.getByRole("button", { name: "Correct" })).toBeVisible();
+  });
 });

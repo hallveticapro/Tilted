@@ -19,8 +19,8 @@ function ResultList({ title, cards }: { title: string; cards: RoundResult["corre
       <h2>{title}</h2>
       {cards.length > 0 ? (
         <ul>
-          {cards.map((card) => (
-            <li key={card.id}>
+          {cards.map((card, index) => (
+            <li key={`${card.id}-${index}`}>
               <span>{card.prompt}</span>
               {card.answer && card.answer !== card.prompt && <small>{card.answer}</small>}
             </li>
