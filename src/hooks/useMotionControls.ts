@@ -159,7 +159,11 @@ export function useMotionControls({
     filteredAxisRef.current = null;
     pendingGestureRef.current = null;
     armedRef.current = true;
-  }, []);
+    if (permission === "granted") {
+      setStatus(!enabled || !listening ? "off" : currentSampleRef.current ? "ready" : "waiting-for-sample");
+      setError(null);
+    }
+  }, [enabled, listening, permission]);
 
   const resetActions = useCallback(() => {
     setLastAction(null);
@@ -227,6 +231,7 @@ export function useMotionControls({
   }, [resetCalibration]);
 
   const startCalibration = useCallback(() => {
+    setLastAction(null);
     foreheadDetectionActiveRef.current = false;
     baselineRef.current = null;
     setBaseline(null);

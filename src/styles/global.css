@@ -24,32 +24,6 @@
 .setup-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(16rem, 100%), 1fr)); gap: .8rem; }
 .notice { border-radius: .85rem; padding: .85rem; font-weight: 750; }
 .notice--warning { color: #593915; border: 1.5px solid #c59646; background: #fff0c5; }
-.diagnostic-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
-  gap: 0.6rem;
-  margin: 0;
-}
-
-.diagnostic-grid div {
-  border-radius: 0.75rem;
-  padding: 0.7rem;
-  background: var(--sky);
-}
-
-.diagnostic-grid dt {
-  color: var(--muted);
-  font-size: 0.72rem;
-  font-weight: 800;
-  letter-spacing: 0.06em;
-  text-transform: uppercase;
-}
-
-.diagnostic-grid dd {
-  margin: 0.2rem 0 0;
-  font-weight: 850;
-}
-
 .pwa-banner {
   display: flex;
   flex-wrap: wrap;

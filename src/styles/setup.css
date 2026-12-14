@@ -90,3 +90,39 @@
   .round-setup input[type="checkbox"]::before { display: none; }
   .segmented-control button.is-selected { outline: 3px solid Highlight; }
 }
+.motion-test { max-width: 42rem; }
+.motion-test .button-row { justify-content: center; }
+.motion-guide { text-align: center; max-width: 42ch; margin-inline: auto; }
+.motion-guide__result { font: 400 clamp(2rem, 6vmin, 3.25rem)/1 var(--display); color: var(--blue); margin-bottom: .6rem; }
+.motion-meter__labels { display: flex; justify-content: space-between; font-size: .9rem; font-weight: 750; }
+.motion-meter__labels span:last-child { text-align: right; }
+.motion-meter__labels strong { display: block; font: 400 1.6rem/1.1 var(--display); }
+.motion-meter svg { display: block; width: 100%; margin-top: .2rem; }
+.diagnostic-grid { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: .6rem; }
+.diagnostic-grid div { border-radius: .75rem; padding: .7rem; background: #e8f2ff; }
+.diagnostic-grid dt { color: var(--muted); font-size: .82rem; font-weight: 800; }
+.diagnostic-grid dd { margin-top: .15rem; font-weight: 900; font-variant-numeric: tabular-nums; }
+@media (orientation: landscape) and (max-height: 540px) {
+  .motion-test { max-width: 55rem; }
+  .motion-test .panel { grid-template-columns: repeat(2, minmax(0,1fr)); gap: .9rem; align-items: center; padding: .9rem; }
+  .motion-test .notice { grid-column: 1 / -1; }
+  .motion-test .screen__header { margin-bottom: .65rem; }
+  .motion-test .screen__header h1 { font-size: 2rem; }
+  .motion-guide__result { font-size: 1.65rem; }
+  .motion-test .button-row { gap: .6rem; }
+  .diagnostic-grid { gap: .35rem; }
+  .diagnostic-grid div { padding: .38rem .55rem; }
+}
+@media (max-height: 360px) and (orientation: landscape), (max-width: 360px) {
+  .motion-test { padding-block: max(.6rem, env(safe-area-inset-top)) max(.85rem, env(safe-area-inset-bottom)); }
+  .motion-test .panel { gap: .6rem; padding: .75rem; }
+  .motion-test .button { padding: .5rem .63rem; min-height: 2.75rem; font-size: .93rem; }
+  .motion-test .button-row { gap: .45rem; }
+  .motion-test .screen__header { margin-bottom: .7rem; }
+  .motion-guide { font-size: .95rem; }
+  .motion-guide__result { margin-bottom: .25rem; }
+  .diagnostic-grid { gap: .3rem; }
+  .diagnostic-grid div { padding: .35rem .5rem; }
+  .diagnostic-grid dt { font-size: .79rem; }
+  .diagnostic-grid dd { font-size: .93rem; }
+}

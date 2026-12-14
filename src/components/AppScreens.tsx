@@ -153,6 +153,7 @@ export function AppScreens({
   if (screen === "motion-test") {
     return frame(
       <MotionDiagnosticScreen
+        settings={settings}
         permission={motion.permission}
         status={motion.status}
         sample={motion.currentSample}
