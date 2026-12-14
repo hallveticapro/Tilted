@@ -1,4 +1,4 @@
-import { accessSync, constants, readFileSync } from "node:fs";
+import { accessSync, constants, readFileSync, readdirSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
@@ -44,8 +44,17 @@ assertHeaderValues("dist/_headers", staticHeaders, "headers");
 assertHeaderValues("vercel.json", vercel, "vercel");
 
 assertIncludes(nginx, "location = /healthz", "deploy/nginx.conf");
-assertMatches(serviceWorker, /const CACHE_NAME = "tilted-shell-[a-f0-9]{12}"/, "dist/sw.js");
-assertIncludes(serviceWorker, "if (response.ok)", "dist/sw.js");
+assertMatches(serviceWorker, /const CACHE_NAME = CACHE_PREFIX \+ "[a-f0-9]{12}"/, "dist/sw.js");
+const assets = JSON.parse(serviceWorker.match(/const SHELL_ASSETS = (\[.*\]);/)?.[1] ?? "[]");
+for (const file of ["index.html", "site.webmanifest", "favicon.svg",
+  ...readdirSync(join(root, "dist/assets")).filter((file) => /\.(js|css|woff2|webp)$/.test(file)).map((file) => `assets/${file}`),
+]) {
+  if (!assets.includes(file)) throw new Error(`Offline app shell is missing ${file}.`);
+}
+for (const asset of assets) accessSync(join(root, "dist", asset), constants.R_OK);
+for (const href of ["favicon.svg", "favicon.ico", "favicon-96x96.png", "apple-touch-icon.png"]) {
+  assertIncludes(index, `href="./${href}"`, "dist/index.html");
+}
 assertIncludes(serviceWorker, 'type === "SKIP_WAITING"', "dist/sw.js");
 assertIncludes(index, 'property="og:image"', "dist/index.html");
 assertIncludes(index, 'name="twitter:card"', "dist/index.html");

@@ -1,10 +1,11 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 interface InstallPromptEvent extends Event {
   prompt: () => Promise<void>;
 }
 
 export function usePwaStatus() {
+  const applyingUpdate = useRef(false);
   const [online, setOnline] = useState(() => navigator.onLine);
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
   const [updateWorker, setUpdateWorker] = useState<ServiceWorker | null>(null);
@@ -36,15 +37,18 @@ export function usePwaStatus() {
     if (!("serviceWorker" in navigator) || !import.meta.env.PROD) {
       return;
     }
-    let reloading = false;
+    const listeners = new AbortController();
     const reloadOnControllerChange = () => {
-      if (!reloading) {
-        reloading = true;
+      setUpdateWorker(null);
+      if (applyingUpdate.current) {
+        applyingUpdate.current = false;
         window.location.reload();
       }
     };
-    navigator.serviceWorker.addEventListener("controllerchange", reloadOnControllerChange);
+    const { signal } = listeners;
+    navigator.serviceWorker.addEventListener("controllerchange", reloadOnControllerChange, { signal });
     void navigator.serviceWorker.register("./sw.js").then((registration) => {
+      if (signal.aborted) return;
       const watch = (worker: ServiceWorker | null) => {
         if (!worker) {
           return;
@@ -53,23 +57,26 @@ export function usePwaStatus() {
           if (worker.state === "installed" && navigator.serviceWorker.controller) {
             setUpdateWorker(registration.waiting ?? worker);
           }
-        });
+        }, { signal });
       };
       if (registration.waiting) {
         setUpdateWorker(registration.waiting);
       }
       watch(registration.installing);
-      registration.addEventListener("updatefound", () => watch(registration.installing));
+      registration.addEventListener("updatefound", () => watch(registration.installing), { signal });
     }).catch(() => undefined);
-    return () =>
-      navigator.serviceWorker.removeEventListener("controllerchange", reloadOnControllerChange);
+    return () => listeners.abort();
   }, []);
 
   const install = async () => {
-    await installPrompt?.prompt();
     setInstallPrompt(null);
+    await installPrompt?.prompt().catch(() => undefined);
   };
-  const update = () => updateWorker?.postMessage({ type: "SKIP_WAITING" });
+  const update = () => {
+    if (!updateWorker) return;
+    applyingUpdate.current = true;
+    updateWorker.postMessage({ type: "SKIP_WAITING" });
+  };
 
   return {
     online,
