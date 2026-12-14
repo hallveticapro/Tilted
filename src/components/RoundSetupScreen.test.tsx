@@ -74,3 +74,24 @@ describe("RoundSetupScreen", () => {
     expect(screen.getByText(/Motion access will be requested/)).toBeVisible();
   });
 });
+
+it("offers one reset when a filter excludes every card", () => {
+  const change = vi.fn();
+  render(<RoundSetupScreen deck={deck} settings={{ ...settings, difficultyFilter: "hard" }}
+    motionError={null} onSettingsChange={change} onStartRound={vi.fn()} onChooseDeck={vi.fn()}
+    onContinueWithoutMotion={vi.fn()} onTestMotion={vi.fn()} />);
+  expect(screen.getByRole("button", { name: "Start Round" })).toBeDisabled();
+  fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
+  expect(change).toHaveBeenCalledWith(settings);
+});
+
+it("keeps a muted player's music preference and prevents preview playback", () => {
+  render(<RoundSetupScreen deck={deck} settings={{ ...settings, soundEnabled: false, musicEnabled: true }}
+    motionError={null} onSettingsChange={vi.fn()} onStartRound={vi.fn()} onChooseDeck={vi.fn()}
+    onContinueWithoutMotion={vi.fn()} onTestMotion={vi.fn()} />);
+  fireEvent.click(screen.getByRole("button", { name: "Advanced Settings" }));
+  expect(screen.getByRole("checkbox", { name: "Background Music" })).toBeChecked();
+  expect(screen.getByRole("checkbox", { name: "Background Music" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Test sound" })).toBeDisabled();
+  expect(screen.getByRole("slider", { name: "Volume" })).toBeDisabled();
+});

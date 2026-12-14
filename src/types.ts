@@ -35,6 +35,8 @@ export interface RoundSettings {
   tiltThreshold: number;
   sensitivityPreset: SensitivityPreset;
   soundEnabled: boolean;
+  musicEnabled?: boolean;
+  soundVolume?: number;
   vibrationEnabled: boolean;
   gameplayStyle: GameplayStyle;
   difficultyFilter: DifficultyFilter;

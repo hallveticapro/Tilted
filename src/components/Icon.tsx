@@ -6,6 +6,8 @@ const drawings = {
   cards: <><rect x="7" y="5" width="14" height="17" rx="2.5" transform="rotate(8 14 13)" /><path d="M12 3 5 2a2.5 2.5 0 0 0-3 2.5V17m12-7v7m-3.5-3.5h7" /></>,
   guide: <><circle cx="12" cy="12" r="9.3" /><path d="M9.2 9a3 3 0 1 1 4.3 2.7c-1.3.6-1.5 1.1-1.5 2.2M12 17.2v.1" /></>,
   history: <path d="M3.2 8a9.3 9.3 0 1 1-.1 7M2 3.5v5.2h5.2M12 7v5l3.4 2" />,
+  tap: <path d="M8 13V5a2 2 0 0 1 4 0v6-2a2 2 0 0 1 4 0v2a2 2 0 0 1 4 0v4a7 7 0 0 1-7 7h-1a7 7 0 0 1-5-2l-5-6a2.2 2.2 0 0 1 3-3l3 2Z" />,
+  vibrate: <><rect x="7" y="3" width="10" height="18" rx="2" /><path d="M3 7l-1 3 2 4-1 3m18-10 1 3-2 4 1 3m-10 .7h2" /></>,
   sound: <><path d="M3 9h4l5-4.5v15L7 15H3z" fill="currentColor" /><path d="M16 8.5a5.5 5.5 0 0 1 0 7M19 5a10 10 0 0 1 0 14" /></>,
   mute: <><path d="M3 9h4l5-4.5v15L7 15H3z" fill="currentColor" /><path d="m16 9 6 6m0-6-6 6" /></>,
   info: <><circle cx="12" cy="12" r="9.4" /><path d="M12 7v.2M10.5 11H12v6m-1.5 0h3" /></>,

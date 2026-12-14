@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { playReadyTrill } from "../services/audio";
+import { playCue, vibrate } from "../services/audio";
 
 interface ForeheadSetupScreenProps {
   movementDetected: boolean;
@@ -25,11 +25,9 @@ export function ForeheadSetupScreen({
 
     setShowReady(true);
     if (soundEnabled) {
-      playReadyTrill();
+      playCue("ready");
     }
-    if (vibrationEnabled && typeof navigator.vibrate === "function") {
-      navigator.vibrate([55, 45, 55]);
-    }
+    if (vibrationEnabled) vibrate([55, 45, 55]);
     const timeoutId = window.setTimeout(onReady, 700);
     return () => window.clearTimeout(timeoutId);
   }, [movementDetected, onReady, soundEnabled, vibrationEnabled]);

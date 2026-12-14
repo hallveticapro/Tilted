@@ -4,7 +4,8 @@ import { playOutcomeSound } from "../services/audio";
 import type { Deck, RoundSettings } from "../types";
 import { GameScreen, shuffleCards } from "./GameScreen";
 
-vi.mock("../services/audio", () => ({
+vi.mock("../services/audio", async (load) => ({
+  ...await load<typeof import("../services/audio")>(),
   playOutcomeSound: vi.fn(),
 }));
 

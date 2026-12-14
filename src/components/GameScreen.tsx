@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTimer } from "../hooks/useTimer";
 import { getRoundCards } from "../services/roundSettings";
-import { playOutcomeSound } from "../services/audio";
+import { playCue, playOutcomeSound, startMusic, vibrate } from "../services/audio";
 import type {
   Card,
   CardOutcome,
@@ -13,6 +13,7 @@ import type {
   TiltAction,
   GameMode,
 } from "../types";
+import { Icon } from "./Icon";
 import { createId } from "../utils/id";
 
 interface GameScreenProps {
@@ -22,6 +23,7 @@ interface GameScreenProps {
   motionAction: TiltAction | null;
   onRoundEnd: (result: RoundResult) => void;
   onQuit: () => void;
+  onToggleSound?: () => void;
   notice?: string | null;
   gameMode?: GameMode;
   teamId?: string;
@@ -69,6 +71,7 @@ export function GameScreen({
   motionAction,
   onRoundEnd,
   onQuit,
+  onToggleSound,
   notice,
   gameMode = "quick",
   teamId,
@@ -96,6 +99,7 @@ export function GameScreen({
       }
 
       finishedRef.current = true;
+      if (settings.soundEnabled) playCue("finish");
       onRoundEnd(
         buildRoundResult(deck, settings.durationSeconds, outcomes, {
           gameMode,
@@ -105,13 +109,32 @@ export function GameScreen({
         }),
       );
     },
-    [deck, gameMode, onRoundEnd, playerName, settings.durationSeconds, teamId, teamName],
+    [deck, gameMode, onRoundEnd, playerName, settings.durationSeconds, settings.soundEnabled, teamId, teamName],
   );
 
   const { remainingSeconds, isPaused, togglePause, canScore } = useTimer({
     durationSeconds: settings.durationSeconds,
     onExpire: finishRound,
   });
+
+  useEffect(() => {
+    if (isPaused || !settings.soundEnabled || !settings.musicEnabled) return;
+    let stop: (() => void) | undefined;
+    const sync = () => {
+      stop?.();
+      if (!document.hidden && canScore()) stop = startMusic();
+    };
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      document.removeEventListener("visibilitychange", sync);
+      stop?.();
+    };
+  }, [canScore, isPaused, settings.musicEnabled, settings.soundEnabled]);
+
+  useEffect(() => {
+    if (settings.soundEnabled && remainingSeconds > 0 && remainingSeconds <= 5) playCue("tick");
+  }, [remainingSeconds, settings.soundEnabled]);
 
   const recordOutcome = useCallback(
     (outcome: CardOutcome) => {
@@ -129,13 +152,7 @@ export function GameScreen({
       outcomesRef.current.push({ card, outcome });
       setFeedback(outcome);
       setShowAnswer(false);
-      if (settings.vibrationEnabled && typeof navigator.vibrate === "function") {
-        try {
-          navigator.vibrate(outcome === "correct" ? 55 : [30, 35, 30]);
-        } catch {
-          // Device policy may block haptics even when the API exists.
-        }
-      }
+      if (settings.vibrationEnabled) vibrate(outcome === "correct" ? 55 : [30, 35, 30]);
       if (settings.soundEnabled) {
         playOutcomeSound(outcome);
       }
@@ -266,6 +283,12 @@ export function GameScreen({
             <strong>{passCount}</strong>
           </div>
         </div>
+        {onToggleSound && (!hasActiveMotion || isPaused || showControls) && (
+          <button type="button" className="icon-button" onClick={onToggleSound}
+            aria-label={settings.soundEnabled ? "Mute sound" : "Enable sound"}>
+            <Icon name={settings.soundEnabled ? "sound" : "mute"} />
+          </button>
+        )}
         {showMenuButton && (
           <button
             className="game-menu-button"

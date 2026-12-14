@@ -8,7 +8,7 @@ import { useMotionControls } from "./hooks/useMotionControls";
 import { useRoundDisplay } from "./hooks/useRoundDisplay";
 import { usePwaStatus } from "./hooks/usePwaStatus";
 import { tiltThresholds } from "./services/roundSettings";
-import { primeAudio } from "./services/audio";
+import { primeAudio, setVolume } from "./services/audio";
 import {
   appFlowReducer,
   initialAppFlowState,
@@ -27,6 +27,10 @@ import {
   loadSensitivity,
   loadSoundEffects,
   loadVibration,
+  loadMusic,
+  loadVolume,
+  saveMusic,
+  saveVolume,
   saveReverseTilt,
   saveClassroomOnly,
   saveFavoriteDecks,
@@ -61,6 +65,8 @@ function App() {
       tiltThreshold: tiltThresholds[sensitivityPreset],
       sensitivityPreset,
       soundEnabled: loadSoundEffects(),
+      soundVolume: loadVolume(),
+      musicEnabled: loadMusic(),
       vibrationEnabled: loadVibration(),
       gameplayStyle: "forehead",
       difficultyFilter: "all",
@@ -167,6 +173,10 @@ function App() {
     if (nextSettings.reverseTilt !== settings.reverseTilt) saveReverseTilt(nextSettings.reverseTilt);
     if (nextSettings.sensitivityPreset !== settings.sensitivityPreset) saveSensitivity(nextSettings.sensitivityPreset);
     if (nextSettings.soundEnabled !== settings.soundEnabled) saveSoundEffects(nextSettings.soundEnabled);
+    if (nextSettings.musicEnabled !== settings.musicEnabled) saveMusic(Boolean(nextSettings.musicEnabled));
+    if (nextSettings.soundVolume !== settings.soundVolume) saveVolume(nextSettings.soundVolume ?? 75);
+    setVolume(nextSettings.soundEnabled ? nextSettings.soundVolume ?? 75 : 0);
+    if (nextSettings.soundEnabled && !settings.soundEnabled) void primeAudio();
     if (nextSettings.vibrationEnabled !== settings.vibrationEnabled) saveVibration(nextSettings.vibrationEnabled);
     setSettings(nextSettings);
   };
@@ -245,23 +255,27 @@ function App() {
   }, [continueToRound, isPortrait, pendingStart, screen]);
 
   const prepareRound = () => {
+    if (settings.soundEnabled) {
+      setVolume(settings.soundVolume ?? 75);
+      void primeAudio();
+    }
     void engage(settings.fullscreenEnabled);
-    if (settings.soundEnabled) void primeAudio();
     resetCalibration();
   };
 
   const startRound = async () => {
     if (pendingPermission.current) return;
+    const permissionRequest = tiltModeEnabled && permission !== "granted" ? motion.requestPermission() : null;
     prepareRound();
     if (!tiltModeEnabled) {
       startWhenLandscape("countdown", "setup");
       return;
     }
 
-    if (permission !== "granted") {
+    if (permissionRequest) {
       const request = Symbol();
       pendingPermission.current = request;
-      const granted = await motion.requestPermission();
+      const granted = await permissionRequest;
       if (pendingPermission.current !== request) return;
       pendingPermission.current = null;
       if (!granted) {

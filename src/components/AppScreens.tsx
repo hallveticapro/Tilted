@@ -229,6 +229,7 @@ export function AppScreens({
   if (screen === "countdown") {
     return frame(
       <CountdownScreen
+        soundEnabled={settings.soundEnabled}
         reverseTilt={settings.reverseTilt}
         showTiltHint={tiltModeEnabled}
         onComplete={onFinishCountdown}
@@ -251,6 +252,7 @@ export function AppScreens({
         playerName={teamSession ? getActivePlayer(teamSession) : undefined}
         onRoundEnd={onRoundEnd}
         onQuit={onQuitRound}
+        onToggleSound={() => onSettingsChange({ ...settings, soundEnabled: !settings.soundEnabled })}
         notice={gameNotice}
       />,
       false,
