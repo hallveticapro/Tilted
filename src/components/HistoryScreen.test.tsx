@@ -30,4 +30,24 @@ describe("HistoryScreen", () => {
     expect(screen.getByText("Review Deck")).toBeVisible();
     expect(onClear).not.toHaveBeenCalled();
   });
+
+  it("reviews cards on demand without exposing team or player names", () => {
+    render(<HistoryScreen history={[{ ...round, gameMode: "teams", teamName: "Private team", playerName: "Private player", passedCards: [{ id: "two", prompt: "Beta", clue: "A useful clue" }] }]} onClear={vi.fn()} onBack={vi.fn()} />);
+    expect(screen.queryByText("Alpha")).not.toBeInTheDocument();
+    expect(screen.queryByText("Private team")).not.toBeInTheDocument();
+    expect(screen.queryByText("Private player")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /Review cards from Review Deck/ }));
+    expect(screen.getByText("Alpha")).toBeVisible();
+    expect(screen.getByText("Beta")).toBeVisible();
+    expect(screen.getByText("A useful clue")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /Hide cards from Review Deck/ }));
+    expect(screen.queryByText("Alpha")).not.toBeInTheDocument();
+  });
+
+  it("keeps the round review usable when a legacy date is invalid", () => {
+    render(<HistoryScreen history={[{ ...round, completedAt: "unknown" }]} onClear={vi.fn()} onBack={vi.fn()} />);
+    expect(screen.getByText("Date unavailable")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /Review cards from Review Deck/ }));
+    expect(screen.getByText("Alpha")).toBeVisible();
+  });
 });

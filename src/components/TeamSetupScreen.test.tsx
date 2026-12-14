@@ -52,4 +52,37 @@ describe("TeamSetupScreen", () => {
       }),
     );
   });
+
+  it("keeps equal turns when adding a third team", () => {
+    const onStart = vi.fn();
+    render(<TeamSetupScreen onStart={onStart} onBack={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Add team" }));
+    expect(screen.getByLabelText("Total rounds")).toHaveValue("9");
+    fireEvent.click(screen.getByRole("button", { name: "Choose a Deck" }));
+    expect(onStart).toHaveBeenCalledWith(expect.objectContaining({ totalRounds: 9, teams: expect.arrayContaining([
+      expect.objectContaining({ name: "Team 1" }), expect.objectContaining({ name: "Team 2" }), expect.objectContaining({ name: "Team 3" }),
+    ]) }));
+  });
+
+  it("preserves the chosen turns per team when removing a team", () => {
+    render(<TeamSetupScreen onStart={vi.fn()} onBack={vi.fn()} />);
+    fireEvent.change(screen.getByLabelText("Total rounds"), { target: { value: "4" } });
+    fireEvent.click(screen.getByRole("button", { name: "Add team" }));
+    expect(screen.getByLabelText("Total rounds")).toHaveValue("6");
+    fireEvent.click(screen.getByRole("button", { name: "Remove team 2" }));
+    expect(screen.getByLabelText("Total rounds")).toHaveValue("4");
+    fireEvent.click(screen.getByRole("button", { name: "Add team" }));
+    expect(screen.getByRole("textbox", { name: "Team 3 name" })).toHaveValue("Team 4");
+    expect(screen.getByRole("button", { name: "Choose a Deck" })).toBeEnabled();
+  });
+
+  it("requires a name for every configured team", () => {
+    const onStart = vi.fn();
+    render(<TeamSetupScreen onStart={onStart} onBack={vi.fn()} />);
+    fireEvent.click(screen.getByRole("button", { name: "Add team" }));
+    fireEvent.change(screen.getByRole("textbox", { name: "Team 3 name" }), { target: { value: " " } });
+    expect(screen.getByRole("button", { name: "Choose a Deck" })).toBeDisabled();
+    fireEvent.click(screen.getByRole("button", { name: "Choose a Deck" }));
+    expect(onStart).not.toHaveBeenCalled();
+  });
 });
