@@ -1,3 +1,4 @@
+import { escapeCsv } from "./csv";
 import type { Card, RoundCardResult, RoundResult } from "../types";
 import { getBrowserStorage, readStoredValue, removeStoredValue, writeStoredValue } from "./safeStorage";
 
@@ -104,11 +105,6 @@ export function addRoundToHistory(result: RoundResult, storage?: Storage): Round
 
 export function clearRoundHistory(storage?: Storage): void {
   removeStoredValue(getBrowserStorage(storage), ROUND_HISTORY_KEY);
-}
-
-function escapeCsv(value: string | number): string {
-  const text = String(value);
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
 export function exportHistoryCsv(

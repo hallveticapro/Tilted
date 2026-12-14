@@ -4,6 +4,7 @@ import {
   clearRoundHistory,
   exportHistoryCsv,
   loadRoundHistory,
+  saveRoundHistory,
 } from "./roundHistory";
 import type { RoundResult } from "../types";
 
@@ -88,5 +89,28 @@ describe("roundHistory", () => {
     ]);
     expect(localStorage.getItem("tilted.roundHistory.v1")).not.toContain("bad-card");
     expect(localStorage.getItem("tilted.roundHistory.v1")).not.toContain("bad-outcome");
+  });
+});
+
+
+describe("history export boundaries", () => {
+  it.each(["=HYPERLINK(A1)", "+SUM(A1)", "-SUM(A1)", "@SUM(A1)", "\t=SUM(A1)"])("neutralizes untrusted names starting with %j", (value) => {
+    const csv = exportHistoryCsv([{ ...result, deckName: value, teamName: value, playerName: value }], { includeNames: true });
+    expect(csv.split("\n")[1]).toContain(`'${value}`);
+  });
+
+  it("strips team and player identities for arbitrary round names", () => {
+    for (let index = 0; index < 40; index += 1) {
+      const teamName = `PrivateTeam-🧠-${index}`;
+      const playerName = `PrivatePlayer-山-${index}`;
+      const round = { ...result, id: `round-${index}`, teamId: `private-id-${index}`, teamName, playerName };
+      const saved = saveRoundHistory([round]);
+      const serialized = localStorage.getItem("tilted.roundHistory.v1")!;
+      expect(serialized).not.toContain(teamName);
+      expect(serialized).not.toContain(playerName);
+      expect(serialized).not.toContain(round.teamId);
+      expect(exportHistoryCsv(saved)).not.toContain(playerName);
+      expect(loadRoundHistory()).toEqual(saved);
+    }
   });
 });

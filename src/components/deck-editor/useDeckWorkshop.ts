@@ -369,14 +369,23 @@ export function useDeckWorkshop({ customDecks, onDecksChange, onBack }: UseDeckW
     if (!selectedDeck) {
       return;
     }
-    const url = createDeckShareUrl(selectedDeck);
+    let url: string;
+    try {
+      url = createDeckShareUrl(selectedDeck);
+    } catch (error) {
+      setShareMessage(error instanceof Error ? error.message : "This deck could not be shared.");
+      return;
+    }
     if (navigator.share) {
       try {
         await navigator.share({ title: `${selectedDeck.name} - Tilted`, url });
         setShareMessage("Share sheet opened.");
         return;
-      } catch {
-        // Copying the URL is a reliable fallback when the share sheet is dismissed.
+      } catch (error) {
+        if (error instanceof DOMException && error.name === "AbortError") {
+          setShareMessage(null);
+          return;
+        }
       }
     }
     try {

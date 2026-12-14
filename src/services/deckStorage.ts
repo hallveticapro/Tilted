@@ -1,5 +1,6 @@
 import type { Card, Deck, Difficulty } from "../types";
 import { createId } from "../utils/id";
+import { escapeCsv } from "./csv";
 import {
   getBrowserStorage,
   readStoredValue,
@@ -13,6 +14,8 @@ const LEGACY_CUSTOM_DECKS_KEY = ["tilt", "frenzy.customDecks.v1"].join("");
 export const MAX_CUSTOM_DECKS = 100;
 export const MAX_CARDS_PER_DECK = 500;
 export const MAX_IMPORT_BYTES = 500_000;
+export const MAX_LIBRARY_STORAGE_BYTES = 5 * 1024 * 1024;
+export const MAX_LIBRARY_IMPORT_BYTES = 16 * 1024 * 1024;
 const MAX_ID_LENGTH = 160;
 const MAX_DECK_NAME_LENGTH = 100;
 const MAX_DESCRIPTION_LENGTH = 500;
@@ -121,58 +124,78 @@ function setStoredValue(storage: Storage | null, key: string, value: string): vo
   }
 }
 
-function preserveRecovery(storage: Storage | null, stored: string): void {
-  writeStoredValue(storage, CUSTOM_DECKS_RECOVERY_KEY, stored);
+function preserveRecovery(storage: Storage | null, stored: string): boolean {
+  const existing = readStoredValue(storage, CUSTOM_DECKS_RECOVERY_KEY);
+  return existing === stored ||
+    (existing === null && writeStoredValue(storage, CUSTOM_DECKS_RECOVERY_KEY, stored));
+}
+
+function parseStoredDecks(stored: string): { decks: Deck[]; needsRecovery: boolean; needsMigration: boolean } {
+  try {
+    const parsed: unknown = JSON.parse(stored);
+    if (!Array.isArray(parsed)) {
+      return { decks: [], needsRecovery: true, needsMigration: false };
+    }
+    const seenIds = new Set<string>();
+    let needsRecovery = false;
+    let needsMigration = false;
+    const decks = parsed.flatMap((deck) => {
+      try {
+        const validated = validateDeck(deck);
+        if (seenIds.has(validated.id) || seenIds.size >= MAX_CUSTOM_DECKS) {
+          needsRecovery = true;
+          return [];
+        }
+        if (validated.id !== deck.id || validated.cards.some((card, index) => card.id !== deck.cards[index].id)) {
+          needsMigration = true;
+        }
+        seenIds.add(validated.id);
+        return [validated];
+      } catch {
+        needsRecovery = true;
+        return [];
+      }
+    });
+    return { decks, needsRecovery, needsMigration };
+  } catch {
+    return { decks: [], needsRecovery: true, needsMigration: false };
+  }
 }
 
 export function loadCustomDecks(storage?: Storage): Deck[] {
   const browserStorage = getBrowserStorage(storage);
-  const stored =
-    readStoredValue(browserStorage, CUSTOM_DECKS_KEY) ??
-    readStoredValue(browserStorage, LEGACY_CUSTOM_DECKS_KEY);
+  const current = readStoredValue(browserStorage, CUSTOM_DECKS_KEY);
+  const stored = current ?? readStoredValue(browserStorage, LEGACY_CUSTOM_DECKS_KEY);
   if (!stored) {
     return [];
   }
 
-  try {
-    const parsed: unknown = JSON.parse(stored);
-    if (!Array.isArray(parsed)) {
-      throw new Error("Saved custom decks must be an array.");
-    }
-
-    const seenIds = new Set<string>();
-    let skippedDeck = false;
-    const decks = parsed.flatMap((deck) => {
-      try {
-        const validatedDeck = validateDeck(deck);
-        if (seenIds.has(validatedDeck.id) || seenIds.size >= MAX_CUSTOM_DECKS) {
-          skippedDeck = true;
-          return [];
-        }
-        seenIds.add(validatedDeck.id);
-        return [validatedDeck];
-      } catch {
-        skippedDeck = true;
-        return [];
-      }
-    });
-    if (skippedDeck) {
-      preserveRecovery(browserStorage, stored);
-    }
-    setStoredValue(browserStorage, CUSTOM_DECKS_KEY, JSON.stringify(decks));
-    removeStoredValue(browserStorage, LEGACY_CUSTOM_DECKS_KEY);
+  const { decks, needsRecovery, needsMigration } = parseStoredDecks(stored);
+  if (needsRecovery && !preserveRecovery(browserStorage, stored)) {
     return decks;
-  } catch {
-    preserveRecovery(browserStorage, stored);
-    writeStoredValue(browserStorage, CUSTOM_DECKS_KEY, "[]");
-    removeStoredValue(browserStorage, LEGACY_CUSTOM_DECKS_KEY);
-    return [];
   }
+  if (current === null || needsRecovery || needsMigration) {
+    if (writeStoredValue(browserStorage, CUSTOM_DECKS_KEY, JSON.stringify(decks))) {
+      removeStoredValue(browserStorage, LEGACY_CUSTOM_DECKS_KEY);
+    }
+  }
+  return decks;
 }
 
 export function saveCustomDecks(decks: Deck[], storage?: Storage): Deck[] {
   const validatedDecks = validateDecks(decks);
-  setStoredValue(getBrowserStorage(storage), CUSTOM_DECKS_KEY, JSON.stringify(validatedDecks));
+  const serialized = JSON.stringify(validatedDecks);
+  if (serialized.length > MAX_LIBRARY_STORAGE_BYTES) {
+    throw new Error("That deck library is too large to save. Export a backup and use a smaller library.");
+  }
+  const browserStorage = getBrowserStorage(storage);
+  const stored = readStoredValue(browserStorage, CUSTOM_DECKS_KEY) ??
+    readStoredValue(browserStorage, LEGACY_CUSTOM_DECKS_KEY);
+  if (stored && parseStoredDecks(stored).needsRecovery && !preserveRecovery(browserStorage, stored)) {
+    throw new Error("The original deck data could not be backed up. Export recovery data and free browser storage before saving changes.");
+  }
+  setStoredValue(browserStorage, CUSTOM_DECKS_KEY, serialized);
+  removeStoredValue(browserStorage, LEGACY_CUSTOM_DECKS_KEY);
   return validatedDecks;
 }
 
@@ -198,11 +221,16 @@ export function createDeck(name = "New Deck"): Deck {
   };
 }
 
+function nameWithSuffix(name: string, suffix: string): string {
+  const base = name.slice(0, MAX_DECK_NAME_LENGTH - suffix.length).replace(/[\uD800-\uDBFF]$/, "").trimEnd();
+  return `${base}${suffix}`;
+}
+
 export function copyDeck(deck: Deck): Deck {
   return {
     ...deck,
     id: createId("deck"),
-    name: `${deck.name} Copy`,
+    name: nameWithSuffix(deck.name, " Copy"),
     builtIn: false,
     cards: deck.cards.map((card) => ({ ...card, id: createId("card") })),
   };
@@ -253,17 +281,21 @@ export function importDeck(json: string): Deck {
   return {
     ...deck,
     id: createId("deck"),
-    name: `${deck.name} Imported`,
+    name: nameWithSuffix(deck.name, " Imported"),
     cards: deck.cards.map((card) => ({ ...card, id: createId("card") })),
   };
 }
 
 export function exportDeckLibrary(decks: Deck[]): string {
-  return JSON.stringify(validateDecks(decks), null, 2);
+  const serialized = JSON.stringify(validateDecks(decks));
+  if (serialized.length > MAX_LIBRARY_IMPORT_BYTES) {
+    throw new Error("That deck library is too large to export as one backup. Export individual decks instead.");
+  }
+  return serialized;
 }
 
 export function importDeckLibrary(json: string): Deck[] {
-  if (json.length > MAX_IMPORT_BYTES) {
+  if (json.length > MAX_LIBRARY_IMPORT_BYTES) {
     throw new Error("That JSON library is too large to import.");
   }
   let parsed: unknown;
@@ -317,10 +349,6 @@ function parseCsvRows(text: string): string[][] {
     rows.push(row);
   }
   return rows;
-}
-
-function escapeCsv(value = ""): string {
-  return /[",\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value;
 }
 
 export function exportDeckCsv(deck: Deck): string {
