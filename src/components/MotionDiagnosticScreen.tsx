@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import type { MotionPermission, MotionStatus, OrientationSample, RoundSettings, TiltAction } from "../types";
-import { playOutcomeSound, primeAudio, setVolume, vibrate } from "../services/audio";
+import { playCue, primeAudio, pulseForOutcome, setVolume } from "../services/audio";
 import { Icon } from "./Icon";
 import { ScreenLayout } from "./ScreenLayout";
 
@@ -38,8 +38,8 @@ export function MotionDiagnosticScreen({
 
   useEffect(() => {
     if (!action) return;
-    if (soundEnabled) playOutcomeSound(action.outcome);
-    if (vibrationEnabled) vibrate(action.outcome === "correct" ? 55 : [30, 35, 30]);
+    if (soundEnabled) playCue(action.outcome);
+    if (vibrationEnabled) pulseForOutcome(action.outcome);
   }, [action, soundEnabled, vibrationEnabled]);
 
   const calibrate = () => {

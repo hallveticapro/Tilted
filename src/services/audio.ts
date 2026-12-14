@@ -6,7 +6,7 @@ type Note = [pitch: number, at: number, length: number, level: number];
 const phrases: Record<Cue, Note[]> = {
   ready: [[62, 0, .21, .13], [66, .08, .22, .14], [69, .16, .32, .16]],
   count: [[62, 0, .17, .16], [50, 0, .09, .11]],
-  start: [[69, 0, .22, .12], [74, .065, .45, .19]],
+  start: [[50, 0, .42, .14], [62, 0, .37, .12], [69, .025, .44, .11], [66, .045, .42, .085]],
   correct: [[74, 0, .23, .2], [81, .09, .35, .18], [78, .09, .27, .08]],
   pass: [[62, 0, .19, .17], [57, .09, .24, .16]],
   tick: [[74, 0, .085, .09], [62, 0, .06, .065]],
@@ -72,8 +72,8 @@ export function playCue(cue: Cue) {
   }
 }
 
-export function playOutcomeSound(outcome: CardOutcome) {
-  playCue(outcome);
+export function pulseForOutcome(outcome: CardOutcome) {
+  vibrate(outcome === "correct" ? 55 : [30, 35, 30]);
 }
 
 const bars = [
@@ -81,6 +81,10 @@ const bars = [
   [35, 54, 62, 66], [35, 54, 69, 66],
   [31, 50, 62, 59], [31, 50, 59, 62],
   [33, 52, 61, 64], [33, 52, 64, 69],
+  [38, 57, 69, 66], [38, 57, 64, 62],
+  [31, 50, 59, 62], [31, 50, 67, 66],
+  [35, 54, 62, 66], [35, 54, 64, 62],
+  [33, 52, 64, 61], [33, 52, 61, 69],
 ];
 
 export function startMusic() {
@@ -102,18 +106,20 @@ export function startMusic() {
       return;
     }
     next = Math.max(context.currentTime, next);
-    const [root, fifth, first, second] = bars[bar % bars.length];
+    const [root, fifth, first, second] = bars[bar];
+    const answering = bar % 4 === 3;
     const notes: Note[] = [
-      [root + 12, 0, .46, .052], [fifth, .325, .15, .03],
-      [first, .65, .38, .025], [second, .99, .29, .022],
+      [root + 12, 0, .5, .052], [fifth, .325, .15, .03],
+      [first, answering ? .47 : .62, .33, .026],
     ];
+    if (bar % 4 !== 2) notes.push([second, answering ? .79 : .96, .32, .023]);
     try {
       for (const note of notes) pluck(bus, next, note);
     } catch {
       stop();
       return;
     }
-    bar++;
+    bar = (bar + 1) % bars.length;
     next += 1.2;
     timeout = window.setTimeout(schedule, (next - context.currentTime) * 1000 - 180);
   };
@@ -122,6 +128,7 @@ export function startMusic() {
 }
 
 export function vibrate(pattern: number | number[]) {
+  if (document.hidden) return;
   try {
     navigator.vibrate?.(pattern);
   } catch {

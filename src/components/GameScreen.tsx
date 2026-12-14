@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTimer } from "../hooks/useTimer";
 import { getRoundCards } from "../services/roundSettings";
-import { playCue, playOutcomeSound, startMusic, vibrate } from "../services/audio";
+import { playCue, pulseForOutcome, startMusic } from "../services/audio";
 import type {
   Card,
   CardOutcome,
@@ -157,10 +157,8 @@ export function GameScreen({
       outcomesRef.current.push({ card, outcome });
       setFeedback(outcome);
       setShowAnswer(false);
-      if (settings.vibrationEnabled) vibrate(outcome === "correct" ? 55 : [30, 35, 30]);
-      if (settings.soundEnabled) {
-        playOutcomeSound(outcome);
-      }
+      if (settings.vibrationEnabled) pulseForOutcome(outcome);
+      if (settings.soundEnabled) playCue(outcome);
 
       if (outcome === "correct") {
         setScore((current) => current + 1);

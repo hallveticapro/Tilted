@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { playCue, primeAudio, vibrate } from "./audio";
+import { playCue, primeAudio, pulseForOutcome, vibrate } from "./audio";
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -23,4 +23,19 @@ describe("optional device feedback", () => {
     vi.stubGlobal("navigator", { vibrate: () => { throw new DOMException("Not permitted"); } });
     expect(() => vibrate([20, 30, 20])).not.toThrow();
   });
+});
+
+it("distinguishes outcomes by touch and stops triggering pulses when hidden", () => {
+  const motor = vi.fn();
+  vi.stubGlobal("navigator", { vibrate: motor });
+  pulseForOutcome("correct");
+  pulseForOutcome("pass");
+  expect(motor.mock.calls).toEqual([[55], [[30, 35, 30]]]);
+  const hidden = vi.spyOn(document, "hidden", "get").mockReturnValue(true);
+  try {
+    pulseForOutcome("correct");
+    expect(motor).toHaveBeenCalledTimes(2);
+  } finally {
+    hidden.mockRestore();
+  }
 });

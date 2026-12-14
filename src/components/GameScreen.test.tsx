@@ -1,12 +1,12 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { playOutcomeSound } from "../services/audio";
+import { playCue } from "../services/audio";
 import type { Deck, RoundSettings } from "../types";
 import { GameScreen, shuffleCards } from "./GameScreen";
 
 vi.mock("../services/audio", async (load) => ({
   ...await load<typeof import("../services/audio")>(),
-  playOutcomeSound: vi.fn(),
+  playCue: vi.fn(),
 }));
 
 const deck: Deck = {
@@ -34,7 +34,7 @@ const settings: RoundSettings = {
 
 describe("GameScreen", () => {
   beforeEach(() => {
-    vi.mocked(playOutcomeSound).mockClear();
+    vi.mocked(playCue).mockClear();
   });
 
   it("shows a visible clue below the title without revealing a hint", () => {
@@ -96,7 +96,7 @@ describe("GameScreen", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Correct!");
     expect(screen.getByRole("button", { name: "Correct" })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("status")).toHaveClass("feedback-flash--correct");
-    expect(playOutcomeSound).toHaveBeenCalledWith("correct");
+    expect(playCue).toHaveBeenCalledWith("correct");
     act(() => vi.advanceTimersByTime(500));
 
     expect(onRoundEnd).toHaveBeenCalledTimes(1);
@@ -124,7 +124,7 @@ describe("GameScreen", () => {
     fireEvent.keyDown(window, { key: "ArrowLeft" });
     expect(screen.getByRole("status")).toHaveTextContent("Pass");
     expect(screen.getByRole("status")).toHaveClass("feedback-flash--pass");
-    expect(playOutcomeSound).toHaveBeenCalledWith("pass");
+    expect(playCue).toHaveBeenCalledWith("pass");
     act(() => vi.advanceTimersByTime(500));
 
     expect(onRoundEnd.mock.calls[0][0].passedCards).toEqual([deck.cards[0]]);
@@ -178,7 +178,7 @@ describe("GameScreen", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: /correct/i }));
-    expect(playOutcomeSound).not.toHaveBeenCalled();
+    expect(playCue).not.toHaveBeenCalled();
   });
 
   it("hides fallback buttons for active motion until the menu is opened", () => {
