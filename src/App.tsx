@@ -15,7 +15,7 @@ import {
   type RoundStartDestination,
   type Screen,
 } from "./services/appFlow";
-import { loadCustomDecks, saveCustomDecks } from "./services/deckStorage";
+import { CUSTOM_DECKS_KEY, loadCustomDecks, saveCustomDecks } from "./services/deckStorage";
 import { readSharedDeckFromLocation } from "./services/deckSharing";
 import { addRoundToHistory, clearRoundHistory, loadRoundHistory } from "./services/roundHistory";
 import { addTeamRound, isTeamSessionComplete } from "./services/teamSession";
@@ -44,6 +44,24 @@ function App() {
   const [flow, dispatchFlow] = useReducer(appFlowReducer, initialAppFlowState);
   const { screen, pendingStart } = flow;
   const [customDecks, setCustomDecks] = useState<Deck[]>(() => loadCustomDecks());
+  const [importedDeckId, setImportedDeckId] = useState<string>();
+  const libraryChanged = useRef(false);
+  useEffect(() => {
+    const refresh = () => {
+      if (screen === "home" || screen === "decks") {
+        libraryChanged.current = false;
+        setCustomDecks(loadCustomDecks());
+      } else {
+        libraryChanged.current = true;
+      }
+    };
+    if (libraryChanged.current) refresh();
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === CUSTOM_DECKS_KEY || event.key === null) refresh();
+    };
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, [screen]);
   const [virtualDeck, setVirtualDeck] = useState<Deck | null>(null);
   const [favoriteDeckIds, setFavoriteDeckIds] = useState<string[]>(() => loadFavoriteDecks());
   const [classroomOnly, setClassroomOnly] = useState(() => loadClassroomOnly());
@@ -131,6 +149,11 @@ function App() {
   };
   const goToScreen = (nextScreen: Screen) => {
     cancelPermission();
+    if (nextScreen === "home") {
+      setGameMode("quick");
+      setTeamSession(null);
+    }
+    if (screen === "editor") setImportedDeckId(undefined);
     dispatchFlow({ type: "go", screen: nextScreen });
   };
   const dismissSharedDeckImport = () => {
@@ -142,7 +165,8 @@ function App() {
       return;
     }
     try {
-      const saved = saveCustomDecks([...customDecks, sharedDeckImport.deck]);
+      const saved = saveCustomDecks([...loadCustomDecks(), sharedDeckImport.deck]);
+      setImportedDeckId(sharedDeckImport.deck.id);
       setCustomDecks(saved);
       clearSharedDeckHash();
       setSharedDeckImport({ status: "none" });
@@ -164,7 +188,7 @@ function App() {
         onDismiss={dismissSharedDeckImport}
       />}
       {content}
-      {showBanner && screen !== "editor" ? pwaBanner : null}
+      {showBanner && (screen !== "editor" || !storageAvailable) ? pwaBanner : null}
     </>
   );
 
@@ -293,6 +317,7 @@ function App() {
   };
 
   const chooseDeck = (deckId: string) => {
+    setImportedDeckId(undefined);
     if (virtualDeck?.id !== deckId) {
       setVirtualDeck(null);
     }
@@ -352,11 +377,7 @@ function App() {
     goToScreen("decks");
   };
 
-  const quitTeamGame = () => {
-    setTeamSession(null);
-    setGameMode("quick");
-    goToScreen("home");
-  };
+  const quitTeamGame = () => goToScreen("home");
 
   const resetMotionDiagnostics = () => {
     resetCalibration();
@@ -399,6 +420,7 @@ function App() {
     <AppScreens
       screen={screen}
       customDecks={customDecks}
+      importedDeckId={importedDeckId}
       selectedDeck={selectedDeck}
       settings={settings}
       motion={motion}

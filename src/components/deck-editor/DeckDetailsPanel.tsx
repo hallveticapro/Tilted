@@ -20,10 +20,12 @@ export function DeckDetailsPanel({
   onUpdateDeck,
 }: DeckDetailsPanelProps) {
   return (
-    <section className="panel stack">
+    <section className="panel stack workshop-details">
+      <div className="workshop-details__fields">
       <label>
         <span className="field-label">Deck Name</span>
         <input
+          maxLength={100}
           value={selectedDeck.name}
           onChange={(event) => onUpdateDeck({ name: event.target.value }, true)}
         />
@@ -31,17 +33,22 @@ export function DeckDetailsPanel({
       <label>
         <span className="field-label">Optional Category</span>
         <input
+          maxLength={100}
           value={selectedDeck.category ?? ""}
           onChange={(event) => onUpdateDeck({ category: event.target.value }, true)}
         />
       </label>
-      <label>
+      <label className="workshop-details__description">
         <span className="field-label">Optional Description</span>
         <textarea
+          maxLength={500}
           value={selectedDeck.description ?? ""}
           onChange={(event) => onUpdateDeck({ description: event.target.value }, true)}
         />
       </label>
+      </div>
+      <details className="workshop-details__tools" open>
+      <summary>Share, export & manage</summary>
       <div className="button-row">
         <button className="button button--secondary" type="button" onClick={onExportJson}>
           Export JSON
@@ -61,6 +68,7 @@ export function DeckDetailsPanel({
         be able to see every prompt and hint.
       </p>
       {shareMessage && <p role="status" className="muted share-message">{shareMessage}</p>}
+      </details>
     </section>
   );
 }

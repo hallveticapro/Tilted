@@ -240,3 +240,40 @@ describe("App landscape gate", () => {
     expect(screen.getByRole("button", { name: "Correct" })).toBeVisible();
   });
 });
+
+describe("Workshop navigation", () => {
+  const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+  const original = { id: "original", name: "First deck", cards: [{ id: "one", prompt: "Original" }] };
+  beforeEach(() => {
+    localStorage.setItem("tilted.customDecks.v1", JSON.stringify([original]));
+  });
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  it("opens the just-imported deck even when an older one already exists", () => {
+    window.history.replaceState(null, "", createDeckShareUrl({ ...original, name: "Fresh deck" }));
+    render(<App />);
+    click("Import Shared Deck");
+    expect(screen.getByLabelText("Deck Name")).toHaveValue("Fresh deck Imported");
+    click("Play Deck");
+    expect(screen.getByRole("heading", { name: "Round Setup" })).toBeVisible();
+    expect(screen.getByText("Fresh deck Imported")).toBeVisible();
+  });
+
+  it("returns to the picker that opened the workshop", () => {
+    render(<App />);
+    click("Quick Round");
+    click("Your Decks");
+    click("Manage Decks");
+    click("Done");
+    expect(screen.getByRole("button", { name: "Your Decks" })).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("picks up a saved library change from another tab", () => {
+    render(<App />);
+    click("Quick Round");
+    localStorage.setItem("tilted.customDecks.v1", JSON.stringify([{ ...original, name: "New title" }]));
+    fireEvent(window, new StorageEvent("storage", { key: "tilted.customDecks.v1" }));
+    expect(screen.getByRole("button", { name: "New title" })).toBeVisible();
+    expect(screen.queryByRole("button", { name: "First deck" })).not.toBeInTheDocument();
+  });
+});

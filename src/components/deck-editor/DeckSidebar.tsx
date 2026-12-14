@@ -1,3 +1,4 @@
+import { useEffect, useState } from "react";
 import type { Deck } from "../../types";
 import { CategoryScroller } from "../CategoryScroller";
 
@@ -28,6 +29,10 @@ export function DeckSidebar({
   onSelectDeck,
   onSelectSeedCategory,
 }: DeckSidebarProps) {
+  const [startersOpen, setStartersOpen] = useState(workingDecks.length === 0);
+  useEffect(() => {
+    if (selectedDeckId) setStartersOpen(false);
+  }, [selectedDeckId]);
   return (
     <aside className="editor-sidebar panel">
       <div className="section-heading">
@@ -44,18 +49,21 @@ export function DeckSidebar({
         Export Library
       </button>
       {workingDecks.length === 0 && <p className="muted">Create a deck or copy a starter.</p>}
-      {workingDecks.map((deck) => (
+      <div className="editor-deck-list">{workingDecks.map((deck) => (
         <button
           className={`editor-deck-link ${selectedDeckId === deck.id ? "is-selected" : ""}`}
           key={deck.id}
+          aria-current={selectedDeckId === deck.id ? "true" : undefined}
           type="button"
           onClick={() => onSelectDeck(deck.id)}
         >
-          {deck.name}
-          <small>{deck.cards.length} cards</small>
+          <span>{deck.name}</span>{" "}
+          <small>{deck.cards.length} {deck.cards.length === 1 ? "card" : "cards"}</small>
         </button>
-      ))}
-      <h3>Copy a Starter</h3>
+      ))}</div>
+      <details className="editor-starters" open={startersOpen} onToggle={(event) => setStartersOpen(event.currentTarget.open)}>
+      <summary>Copy a Starter</summary>
+      {startersOpen && <>
       <CategoryScroller
         ariaLabel="Starter Deck Categories"
         categories={[allCategories, ...seedCategories]}
@@ -74,6 +82,8 @@ export function DeckSidebar({
           </button>
         ))}
       </section>
+      </>}
+      </details>
     </aside>
   );
 }

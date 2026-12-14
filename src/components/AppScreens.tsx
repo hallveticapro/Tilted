@@ -24,6 +24,7 @@ import { TeamTurnScreen } from "./TeamTurnScreen";
 interface AppScreensProps {
   screen: Screen;
   customDecks: Deck[];
+  importedDeckId?: string;
   selectedDeck: Deck;
   settings: RoundSettings;
   motion: ReturnType<typeof useMotionControls>;
@@ -64,6 +65,7 @@ interface AppScreensProps {
 export function AppScreens({
   screen,
   customDecks,
+  importedDeckId,
   selectedDeck,
   settings,
   motion,
@@ -110,7 +112,7 @@ export function AppScreens({
         onToggleSound={() => onSettingsChange({ ...settings, soundEnabled: !settings.soundEnabled })}
         onTeamGame={() => { setLastView(undefined); onGoToScreen("team-setup"); }}
         onHistory={() => onGoToScreen("history")}
-        onEditDecks={() => onGoToScreen("editor")}
+        onEditDecks={() => { setLastView(undefined); onGoToScreen("editor"); }}
         onHowToPlay={() => onGoToScreen("how-to-play")}
       />,
     );
@@ -275,7 +277,8 @@ export function AppScreens({
 
   if (screen === "editor") {
     return frame(
-      <DeckEditor customDecks={customDecks} onDecksChange={onDecksChange} onBack={() => onGoToScreen("home")} />,
+      <DeckEditor customDecks={customDecks} initialDeckId={importedDeckId} onDecksChange={onDecksChange}
+        onPlay={onChooseDeck} onBack={() => onGoToScreen(lastView && !importedDeckId ? "decks" : "home")} />,
     );
   }
 

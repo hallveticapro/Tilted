@@ -1,3 +1,6 @@
+import { useState } from "react";
+import "../styles/workshop.css";
+import { Icon } from "./Icon";
 import type { Deck } from "../types";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ScreenLayout } from "./ScreenLayout";
@@ -12,11 +15,15 @@ interface DeckEditorProps {
   customDecks: Deck[];
   onDecksChange: (decks: Deck[]) => void;
   onBack: () => void;
+  initialDeckId?: string;
+  onPlay?: (deckId: string) => void;
 }
 
-export function DeckEditor({ customDecks, onDecksChange, onBack }: DeckEditorProps) {
-  const workshop = useDeckWorkshop({ customDecks, onDecksChange, onBack });
+export function DeckEditor({ customDecks, onDecksChange, onBack, initialDeckId, onPlay }: DeckEditorProps) {
+  const workshop = useDeckWorkshop({ customDecks, onDecksChange, onBack, initialDeckId, onPlay });
   const pendingDeckDelete = workshop.deckPendingDelete;
+  const [reloadPending, setReloadPending] = useState(false);
+  const [recoveryDiscardPending, setRecoveryDiscardPending] = useState(false);
 
   return (
     <ScreenLayout
@@ -28,10 +35,29 @@ export function DeckEditor({ customDecks, onDecksChange, onBack }: DeckEditorPro
         </button>
       }
     >
-      {workshop.error && <p className="notice notice--warning">{workshop.error}</p>}
+      <div className="workshop-save">
+        <p className={`workshop-save__state workshop-save__state--${workshop.saveStatus}`} role="status">
+          <Icon name={workshop.saveStatus === "saved" ? "check" : "cards"} />
+          {workshop.saveStatus === "saved" ? "Saved in this browser" : workshop.saveStatus === "pending" ? "Saving your changes…" : "Changes are waiting to be saved"}
+        </p>
+        {(workshop.saveStatus === "pending" || workshop.saveStatus === "error") && <button className="button button--small button--secondary" type="button" onClick={workshop.flushDecks}>Save Now</button>}
+        {onPlay && workshop.selectedDeck && <button className="button button--small button--primary" type="button" onClick={workshop.playDeck}><Icon name="play" />Play Deck</button>}
+      </div>
+      {workshop.error && <section className="notice notice--warning workshop-error" role="alert">
+        <p>{workshop.error}</p>
+        {(workshop.saveStatus === "error" || workshop.saveStatus === "conflict") && <>
+          <p>{workshop.saveStatus === "conflict"
+            ? "Your draft is still here. Export it before loading the latest saved decks."
+            : "Your changes are still here. Retry saving or export a draft before closing this page."}</p>
+          <div className="button-row">{workshop.saveStatus === "conflict"
+            ? <button className="button button--small button--secondary" type="button" onClick={() => setReloadPending(true)}>Load Saved Decks</button>
+            : <button className="button button--small button--secondary" type="button" onClick={workshop.flushDecks}>Retry Save</button>}
+            <button className="button button--small button--ghost" type="button" onClick={workshop.exportDraft}>Export Draft</button></div>
+        </>}
+      </section>}
       {workshop.hasRecovery && (
         <RecoveryNotice
-          onDiscardRecovery={workshop.discardRecovery}
+          onDiscardRecovery={() => setRecoveryDiscardPending(true)}
           onDownloadRecovery={workshop.downloadRecovery}
         />
       )}
@@ -66,6 +92,7 @@ export function DeckEditor({ customDecks, onDecksChange, onBack }: DeckEditorPro
                 bulkCategory={workshop.bulkCategory}
                 cardPage={workshop.cardPage}
                 deletedCards={workshop.deletedCards}
+                focusCardId={workshop.focusCardId}
                 pageCount={workshop.pageCount}
                 selectedCardIds={workshop.selectedCardIds}
                 selectedDeck={workshop.selectedDeck}
@@ -80,7 +107,6 @@ export function DeckEditor({ customDecks, onDecksChange, onBack }: DeckEditorPro
                 onToggleSelectedCard={workshop.toggleSelectedCard}
                 onUndoDeleteCard={workshop.undoDeleteCard}
                 onUpdateCard={workshop.updateCard}
-                onUpdateDeck={workshop.updateSelectedDeck}
               />
             </>
           ) : (
@@ -105,6 +131,16 @@ export function DeckEditor({ customDecks, onDecksChange, onBack }: DeckEditorPro
           />
         </section>
       </section>
+      {recoveryDiscardPending && <ConfirmDialog title="Discard recovery backup?"
+        description="Download the recovery backup first if you may need it. This removes the preserved backup from this browser."
+        confirmLabel="Discard Backup" destructive
+        onConfirm={() => { workshop.discardRecovery(); setRecoveryDiscardPending(false); }}
+        onCancel={() => setRecoveryDiscardPending(false)} />}
+      {reloadPending && <ConfirmDialog title="Load saved decks?"
+        description="This replaces the unsaved draft in this tab with the latest saved library. Export a draft first if you want to keep these changes."
+        confirmLabel="Load Saved Decks" destructive
+        onConfirm={() => { workshop.reloadSavedDecks(); setReloadPending(false); }}
+        onCancel={() => setReloadPending(false)} />}
       {pendingDeckDelete && (
         <ConfirmDialog
           title={`Delete "${pendingDeckDelete.name}"?`}
