@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { CardOutcome, RoundResult } from "../types";
 import { downloadText } from "../services/download";
 import { exportHistoryCsv } from "../services/roundHistory";
@@ -6,6 +7,7 @@ import { Icon } from "./Icon";
 import "../styles/recaps.css";
 
 interface EndRoundScreenProps {
+  notice?: ReactNode;
   result: RoundResult;
   onPlayAgain: () => void;
   onChooseDeck: () => void;
@@ -42,6 +44,7 @@ export function ResultList({ title, cards, outcome }: {
 
 export function EndRoundScreen({
   result,
+  notice,
   onPlayAgain,
   onChooseDeck,
   onHome,
@@ -53,6 +56,7 @@ export function EndRoundScreen({
   const attempted = score + result.passedCards.length;
   return (
     <ScreenLayout title="Round Complete!" eyebrow={result.deckName} className="recap-screen">
+      {notice}
       <div className="round-recap">
         <section className="recap-score" aria-label="Round score">
           <div className="recap-score__mark"><Icon name={score > 0 ? "trophy" : "spark"} /></div>

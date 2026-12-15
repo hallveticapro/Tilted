@@ -1,6 +1,6 @@
 import { escapeCsv } from "./csv";
 import type { Card, RoundCardResult, RoundResult } from "../types";
-import { getBrowserStorage, readStoredValue, removeStoredValue, writeStoredValue } from "./safeStorage";
+import { getBrowserStorage, readStorageEntry, removeStoredValue, writeStoredValue } from "./safeStorage";
 
 export const ROUND_HISTORY_KEY = "tilted.roundHistory.v1";
 const MAX_HISTORY_ITEMS = 100;
@@ -23,8 +23,8 @@ function isStoredCard(value: unknown): value is Card {
   );
 }
 
-function sanitizeCards(values: unknown[]): Card[] {
-  return values.filter(isStoredCard);
+function historyCard({ id, prompt, answer, clue, category, difficulty }: Card): Card {
+  return { id, prompt, answer, clue, category, difficulty };
 }
 
 function isStoredOutcome(value: unknown): value is RoundCardResult {
@@ -38,10 +38,6 @@ function isStoredOutcome(value: unknown): value is RoundCardResult {
   );
 }
 
-function sanitizeOutcomes(values: unknown[]): RoundCardResult[] {
-  return values.filter(isStoredOutcome);
-}
-
 function isRoundResult(value: unknown): value is RoundResult {
   if (!value || typeof value !== "object") {
     return false;
@@ -52,7 +48,7 @@ function isRoundResult(value: unknown): value is RoundResult {
     typeof result.completedAt === "string" &&
     typeof result.deckId === "string" &&
     typeof result.deckName === "string" &&
-    typeof result.durationSeconds === "number" &&
+    Number.isFinite(result.durationSeconds) &&
     (result.gameMode === "quick" || result.gameMode === "teams") &&
     Array.isArray(result.outcomes) &&
     Array.isArray(result.correctCards) &&
@@ -60,51 +56,77 @@ function isRoundResult(value: unknown): value is RoundResult {
   );
 }
 
-export function loadRoundHistory(storage?: Storage): RoundResult[] {
-  const browserStorage = getBrowserStorage(storage);
-  const stored = readStoredValue(browserStorage, ROUND_HISTORY_KEY);
-  if (!stored) {
-    return [];
-  }
-  try {
-    const parsed: unknown = JSON.parse(stored);
-    if (!Array.isArray(parsed)) {
-      return [];
-    }
-
-    const history = parsed.filter(isRoundResult).map(sanitizeRoundForHistory).slice(0, MAX_HISTORY_ITEMS);
-    const serializedHistory = JSON.stringify(history);
-    if (serializedHistory !== stored) {
-      writeStoredValue(browserStorage, ROUND_HISTORY_KEY, serializedHistory);
-    }
-    return history;
-  } catch {
-    return [];
-  }
-}
-
-export function sanitizeRoundForHistory(result: RoundResult): RoundResult {
-  const { teamId: _teamId, teamName: _teamName, playerName: _playerName, ...anonymousResult } = result;
+function anonymousRound(result: RoundResult): RoundResult {
+  const { id, completedAt, deckId, deckName, durationSeconds, gameMode } = result;
   return {
-    ...anonymousResult,
-    outcomes: sanitizeOutcomes(result.outcomes),
-    correctCards: sanitizeCards(result.correctCards),
-    passedCards: sanitizeCards(result.passedCards),
+    id, completedAt, deckId, deckName, durationSeconds, gameMode,
+    outcomes: result.outcomes.filter(isStoredOutcome).map(({ card, outcome }) => ({ card: historyCard(card), outcome })),
+    correctCards: result.correctCards.filter(isStoredCard).map(historyCard),
+    passedCards: result.passedCards.filter(isStoredCard).map(historyCard),
   };
 }
 
-export function saveRoundHistory(history: RoundResult[], storage?: Storage): RoundResult[] {
-  const trimmed = history.map(sanitizeRoundForHistory).slice(0, MAX_HISTORY_ITEMS);
-  writeStoredValue(getBrowserStorage(storage), ROUND_HISTORY_KEY, JSON.stringify(trimmed));
-  return trimmed;
+export interface RoundHistory {
+  rounds: RoundResult[];
+  pending: number;
+  issue?: "damaged" | "unavailable" | "write" | "clear" | "cleanup";
+  original?: string;
 }
 
-export function addRoundToHistory(result: RoundResult, storage?: Storage): RoundResult[] {
-  return saveRoundHistory([result, ...loadRoundHistory(storage)], storage);
+export function loadRoundHistory(storage?: Storage): RoundHistory {
+  const target = getBrowserStorage(storage);
+  const entry = readStorageEntry(target, ROUND_HISTORY_KEY);
+  if (!entry.ok) return { rounds: [], pending: 0, issue: "unavailable" };
+  if (entry.value === null) return { rounds: [], pending: 0 };
+  const damaged: RoundHistory = { rounds: [], pending: 0, issue: "damaged", original: entry.value };
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(entry.value);
+  } catch {
+    return damaged;
+  }
+  if (!Array.isArray(parsed)) return damaged;
+
+  const rounds = parsed.filter(isRoundResult).slice(0, MAX_HISTORY_ITEMS).map(anonymousRound);
+  if (parsed.length && !rounds.length) return damaged;
+  const cleaned = JSON.stringify(rounds);
+  if (cleaned !== entry.value && !writeStoredValue(target, ROUND_HISTORY_KEY, cleaned)) {
+    return { rounds, pending: 0, issue: "cleanup" };
+  }
+  return { rounds, pending: 0 };
 }
 
-export function clearRoundHistory(storage?: Storage): void {
-  removeStoredValue(getBrowserStorage(storage), ROUND_HISTORY_KEY);
+export function refreshRoundHistory(previous: RoundHistory, storage?: Storage): RoundHistory {
+  const latest = loadRoundHistory(storage);
+  if (latest.issue === "unavailable") return { ...previous, issue: "unavailable" };
+  if (!previous.pending) return latest;
+
+  const pending = previous.rounds.slice(0, previous.pending);
+  const pendingIds = new Set(pending.map(({ id }) => id));
+  return {
+    ...latest,
+    rounds: [...pending, ...latest.rounds.filter(({ id }) => !pendingIds.has(id))].slice(0, MAX_HISTORY_ITEMS),
+    pending: pending.length,
+    issue: latest.issue ?? "write",
+  };
+}
+
+export function updateRoundHistory(previous: RoundHistory, result?: RoundResult, storage?: Storage): RoundHistory {
+  const latest = refreshRoundHistory(previous, storage);
+  if (!result && !latest.pending) return latest;
+  const rounds = result ? [anonymousRound(result), ...latest.rounds].slice(0, MAX_HISTORY_ITEMS) : latest.rounds;
+  const pending = Math.min(MAX_HISTORY_ITEMS, latest.pending + Number(Boolean(result)));
+  if (latest.issue === "unavailable" || latest.issue === "damaged") return { ...latest, rounds, pending };
+  if (!writeStoredValue(getBrowserStorage(storage), ROUND_HISTORY_KEY, JSON.stringify(rounds))) {
+    return { rounds, pending, issue: "write" };
+  }
+  return { rounds, pending: 0 };
+}
+
+export function clearRoundHistory(previous: RoundHistory, storage?: Storage): RoundHistory {
+  return removeStoredValue(getBrowserStorage(storage), ROUND_HISTORY_KEY)
+    ? { rounds: [], pending: 0 }
+    : { ...previous, issue: "clear" };
 }
 
 export function exportHistoryCsv(

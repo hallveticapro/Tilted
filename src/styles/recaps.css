@@ -175,3 +175,6 @@
   .recap-score__mark, .team-finale__icon { animation: recap-pop .4s cubic-bezier(.2,.8,.2,1) both; }
   @keyframes recap-pop { from { opacity: 0; scale: .6; } to { opacity: 1; scale: 1; } }
 }
+.history-notice { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; margin-bottom: 1.4rem; }
+.history-notice > div { flex: 1 1 22rem; }
+.history-notice p + p { margin-top: .25rem; }

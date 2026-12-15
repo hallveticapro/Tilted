@@ -1,10 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import {
-  addRoundToHistory,
+  updateRoundHistory,
   clearRoundHistory,
   exportHistoryCsv,
   loadRoundHistory,
-  saveRoundHistory,
+  ROUND_HISTORY_KEY,
 } from "./roundHistory";
 import type { RoundResult } from "../types";
 
@@ -12,13 +12,13 @@ const result: RoundResult = { id: "round-1", completedAt: "2026-06-02T12:00:00.0
 
 describe("roundHistory", () => {
   it("persists, exports, and clears local round history", () => {
-    addRoundToHistory(result);
-    expect(loadRoundHistory()).toEqual([result]);
+    updateRoundHistory(loadRoundHistory(), result);
+    expect(loadRoundHistory().rounds).toEqual([result]);
     expect(exportHistoryCsv([result])).toContain('"Review, Deck"');
     expect(exportHistoryCsv([{ ...result, teamName: "Class 1", playerName: "Student 1" }])).not.toContain("Student 1");
     expect(exportHistoryCsv([{ ...result, teamName: "Class 1", playerName: "Student 1" }], { includeNames: true })).toContain("Student 1");
-    clearRoundHistory();
-    expect(loadRoundHistory()).toEqual([]);
+    clearRoundHistory(loadRoundHistory());
+    expect(loadRoundHistory().rounds).toEqual([]);
   });
 
   it("stores team rounds without local player or team identifiers", () => {
@@ -32,7 +32,7 @@ describe("roundHistory", () => {
 
     localStorage.setItem("tilted.roundHistory.v1", JSON.stringify([teamRound]));
 
-    expect(loadRoundHistory()).toEqual([
+    expect(loadRoundHistory().rounds).toEqual([
       expect.not.objectContaining({
         teamId: "team-1",
         teamName: "Period 3",
@@ -40,7 +40,7 @@ describe("roundHistory", () => {
       }),
     ]);
     expect(localStorage.getItem("tilted.roundHistory.v1")).not.toContain("Student 1");
-    addRoundToHistory(teamRound);
+    updateRoundHistory(loadRoundHistory(), teamRound);
     expect(localStorage.getItem("tilted.roundHistory.v1")).not.toContain("Period 3");
     expect(exportHistoryCsv([teamRound], { includeNames: true })).toContain("Student 1");
   });
@@ -59,7 +59,7 @@ describe("roundHistory", () => {
     };
     localStorage.setItem("tilted.roundHistory.v1", JSON.stringify([storedRound]));
 
-    expect(loadRoundHistory()).toEqual([
+    expect(loadRoundHistory().rounds).toEqual([
       expect.objectContaining({
         correctCards: [{ id: "valid", prompt: "Valid prompt" }],
         passedCards: [{ id: "passed", prompt: "Passed prompt" }],
@@ -80,7 +80,7 @@ describe("roundHistory", () => {
     };
     localStorage.setItem("tilted.roundHistory.v1", JSON.stringify([storedRound]));
 
-    expect(loadRoundHistory()).toEqual([
+    expect(loadRoundHistory().rounds).toEqual([
       expect.objectContaining({
         outcomes: [
           { card: { id: "valid", prompt: "Valid prompt" }, outcome: "correct" },
@@ -104,13 +104,81 @@ describe("history export boundaries", () => {
       const teamName = `PrivateTeam-🧠-${index}`;
       const playerName = `PrivatePlayer-山-${index}`;
       const round = { ...result, id: `round-${index}`, teamId: `private-id-${index}`, teamName, playerName };
-      const saved = saveRoundHistory([round]);
+      const { rounds: saved } = updateRoundHistory(loadRoundHistory(), round);
       const serialized = localStorage.getItem("tilted.roundHistory.v1")!;
       expect(serialized).not.toContain(teamName);
       expect(serialized).not.toContain(playerName);
       expect(serialized).not.toContain(round.teamId);
       expect(exportHistoryCsv(saved)).not.toContain(playerName);
-      expect(loadRoundHistory()).toEqual(saved);
+      expect(loadRoundHistory().rounds).toEqual(saved);
     }
+  });
+});
+
+describe("history failures and recovery", () => {
+  it("allows only game and card fields in stored records, including nested outcomes", () => {
+    const card = { id: "c", prompt: "Triangle", answer: "Three sides", clue: "Polygon",
+      category: "Math", difficulty: "easy" as const, roster: ["private-student"] };
+    const round = { ...result, teacher: "private-teacher", privateMetadata: { id: "private-id" },
+      correctCards: [card], outcomes: [{ card, outcome: "correct" as const, owner: "private-player" }] };
+    localStorage.setItem(ROUND_HISTORY_KEY, JSON.stringify([round]));
+    const history = loadRoundHistory();
+    expect(history.rounds[0].correctCards[0]).toEqual({
+      id: "c", prompt: "Triangle", answer: "Three sides", clue: "Polygon", category: "Math", difficulty: "easy",
+    });
+    expect(JSON.stringify(history)).not.toContain("private");
+    expect(localStorage.getItem(ROUND_HISTORY_KEY)).not.toContain("private");
+    updateRoundHistory(history, { ...round, id: "second" });
+    expect(localStorage.getItem(ROUND_HISTORY_KEY)).not.toContain("private");
+  });
+
+  it("keeps failed scores exportable and merges newer saved rounds on retry", () => {
+    const storage = { getItem: vi.fn(() => null as string | null), setItem: vi.fn(() => { throw new Error("quota"); }) } as unknown as Storage;
+    const first = updateRoundHistory(loadRoundHistory(storage), result, storage);
+    const next = updateRoundHistory(first, { ...result, id: "two", teamName: "Secret" }, storage);
+    expect(next.rounds.map(({ id }) => id)).toEqual(["two", "round-1"]);
+    expect(next.pending).toBe(2);
+    expect(JSON.stringify(next)).not.toContain("Secret");
+    expect(exportHistoryCsv(next.rounds).split("\n")).toHaveLength(3);
+    localStorage.setItem(ROUND_HISTORY_KEY, JSON.stringify([{ ...result, id: "other-tab" }]));
+    const saved = updateRoundHistory(next);
+    expect(saved.pending).toBe(0);
+    expect(loadRoundHistory().rounds.map(({ id }) => id)).toEqual(["two", "round-1", "other-tab"]);
+    expect(updateRoundHistory(saved).rounds).toEqual(saved.rounds);
+  });
+
+  it.each(["{", "{}", "null"])("preserves unreadable original data %s across new rounds", (raw) => {
+    localStorage.setItem(ROUND_HISTORY_KEY, raw);
+    const first = updateRoundHistory(loadRoundHistory(), result);
+    expect(first.issue).toBe("damaged");
+    expect(first.original).toBe(raw);
+    expect(first.pending).toBe(1);
+    expect(first.rounds).toEqual([result]);
+    expect(localStorage.getItem(ROUND_HISTORY_KEY)).toBe(raw);
+  });
+
+  it("never overwrites after a failed read or reports a failed deletion as successful", () => {
+    const previous = updateRoundHistory(loadRoundHistory(), result);
+    const fail = () => { throw new Error("blocked"); };
+    const storage = { getItem: fail, setItem: vi.fn(), removeItem: fail } as unknown as Storage;
+    const failed = updateRoundHistory(previous, { ...result, id: "new" }, storage);
+    expect(failed.rounds).toHaveLength(2);
+    expect(failed.pending).toBe(1);
+    expect(failed.issue).toBe("unavailable");
+    expect(storage.setItem).not.toHaveBeenCalled();
+    const cleared = clearRoundHistory(failed, storage);
+    expect(cleared.issue).toBe("clear");
+    expect(cleared.rounds).toEqual(failed.rounds);
+    expect(clearRoundHistory(cleared).rounds).toEqual([]);
+    expect(localStorage.getItem(ROUND_HISTORY_KEY)).toBeNull();
+  });
+
+  it("keeps exactly the newest 100 results and never resurrects earlier cleared scores", () => {
+    const rounds = Array.from({ length: 100 }, (_, id) => ({ ...result, id: String(id) }));
+    localStorage.setItem(ROUND_HISTORY_KEY, JSON.stringify(rounds));
+    const saved = updateRoundHistory(loadRoundHistory(), result);
+    expect(saved.rounds).toEqual([result, ...rounds.slice(0, 99)]);
+    localStorage.removeItem(ROUND_HISTORY_KEY);
+    expect(updateRoundHistory(saved, { ...result, id: "latest" }).rounds.map(({ id }) => id)).toEqual(["latest"]);
   });
 });

@@ -11,6 +11,8 @@ import { DeckSelectScreen, type DeckView } from "./DeckSelectScreen";
 import { EndRoundScreen } from "./EndRoundScreen";
 import { ForeheadSetupScreen } from "./ForeheadSetupScreen";
 import { GameScreen } from "./GameScreen";
+import type { useRoundHistory } from "../hooks/useRoundHistory";
+import { HistoryNotice } from "./HistoryNotice";
 import { HistoryScreen } from "./HistoryScreen";
 import { HomeScreen } from "./HomeScreen";
 import { HowToPlayScreen } from "./HowToPlayScreen";
@@ -32,12 +34,11 @@ interface AppScreensProps {
   gameMode: GameMode;
   teamSession: TeamSession | null;
   roundResult: RoundResult | null;
-  history: RoundResult[];
+  history: ReturnType<typeof useRoundHistory>;
   favoriteDeckIds: string[];
   classroomOnly: boolean;
   gameNotice: string | null;
   frame: (content: ReactNode, showBanner?: boolean) => ReactNode;
-  onClearHistory: () => void;
   onGoToScreen: (screen: NavigationScreen) => void;
   onHomePlay: () => void;
   onTeamStart: (session: TeamSession) => void;
@@ -77,7 +78,6 @@ export function AppScreens({
   classroomOnly,
   gameNotice,
   frame,
-  onClearHistory,
   onGoToScreen,
   onHomePlay,
   onTeamStart,
@@ -119,8 +119,9 @@ export function AppScreens({
   if (screen === "history") {
     return frame(
       <HistoryScreen
-        history={history}
-        onClear={onClearHistory}
+        history={history.rounds}
+        notice={history.issue && <HistoryNotice history={history} onRetry={history.retry} canRecover />}
+        onClear={history.clear}
         onBack={() => onGoToScreen("home")}
       />,
     );
@@ -143,6 +144,7 @@ export function AppScreens({
   if (screen === "team-results" && teamSession) {
     return frame(
       <TeamResultsScreen
+        notice={<HistoryNotice history={history} onRetry={history.retry} />}
         session={teamSession}
         onHome={onTeamQuit}
         onPlayAgain={() => onGoToScreen("team-setup")}
@@ -186,7 +188,7 @@ export function AppScreens({
         onEditDecks={() => onGoToScreen("editor")}
         favoriteDeckIds={favoriteDeckIds}
         classroomOnly={classroomOnly}
-        recentDeckIds={[...new Set(history.map(({ deckId }) => deckId))].slice(0, 6)}
+        recentDeckIds={[...new Set(history.rounds.map(({ deckId }) => deckId))].slice(0, 6)}
         onClassroomOnlyChange={onClassroomOnlyChange}
         onToggleFavorite={onToggleFavorite}
         onSelectMixed={onChooseMixedDeck}
@@ -263,13 +265,14 @@ export function AppScreens({
   if (screen === "results" && roundResult) {
     return frame(
       <EndRoundScreen
+        notice={<HistoryNotice history={history} onRetry={history.retry} />}
         result={roundResult}
         onPlayAgain={onPlayAgain}
         onChooseDeck={() => onGoToScreen("decks")}
         onHome={() => onGoToScreen("home")}
         onNextRound={teamSession ? onNextTeamRound : undefined}
         teamName={roundResult.teamName}
-        bestScore={getBestScore(history, roundResult.deckId)}
+        bestScore={getBestScore(history.rounds, roundResult.deckId)}
       />,
     );
   }

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { TeamSession } from "../types";
 import { getSessionStandings } from "../services/teamSession";
 import { ScreenLayout } from "./ScreenLayout";
@@ -5,12 +6,13 @@ import { Icon } from "./Icon";
 import "../styles/recaps.css";
 
 interface TeamResultsScreenProps {
+  notice?: ReactNode;
   session: TeamSession;
   onHome: () => void;
   onPlayAgain: () => void;
 }
 
-export function TeamResultsScreen({ session, onHome, onPlayAgain }: TeamResultsScreenProps) {
+export function TeamResultsScreen({ notice, session, onHome, onPlayAgain }: TeamResultsScreenProps) {
   const standings = getSessionStandings(session);
   const topScore = standings[0]?.score ?? 0;
   const leaders = standings.filter(({ score }) => score === topScore);
@@ -19,6 +21,7 @@ export function TeamResultsScreen({ session, onHome, onPlayAgain }: TeamResultsS
   const winningNames = leaders.map(({ team }) => team.name).join(" & ");
   return (
     <ScreenLayout title="Game Complete!" eyebrow={`${session.rounds.length} ${session.rounds.length === 1 ? "round" : "rounds"} played`} className="team-results-screen" compact>
+      {notice}
       <section className="team-finale" aria-label="Game result">
         <div className="team-finale__icon"><Icon name={tied || !hasPlayed ? "team" : "trophy"} /></div>
         <p>{!hasPlayed ? "No rounds played" : tied ? "It's a tie!" : "The winners"}</p>

@@ -17,7 +17,7 @@ import {
 } from "./services/appFlow";
 import { CUSTOM_DECKS_KEY, loadCustomDecks, openDeckStorage } from "./services/deckStorage";
 import { readSharedDeckFromLocation } from "./services/deckSharing";
-import { addRoundToHistory, clearRoundHistory, loadRoundHistory } from "./services/roundHistory";
+import { useRoundHistory } from "./hooks/useRoundHistory";
 import { addTeamRound, isTeamSessionComplete } from "./services/teamSession";
 import { canUseBrowserStorage } from "./services/safeStorage";
 import {
@@ -68,7 +68,7 @@ function App() {
   const [storageAvailable] = useState(() => canUseBrowserStorage());
   const [selectedDeckId, setSelectedDeckId] = useState(builtInDecks[0].id);
   const [roundResult, setRoundResult] = useState<RoundResult | null>(null);
-  const [history, setHistory] = useState<RoundResult[]>(() => loadRoundHistory());
+  const history = useRoundHistory();
   const [gameMode, setGameMode] = useState<GameMode>("quick");
   const [teamSession, setTeamSession] = useState<TeamSession | null>(null);
   const [gameNotice, setGameNotice] = useState<string | null>(null);
@@ -334,11 +334,6 @@ function App() {
     startWhenLandscape(tiltModeEnabled && permission === "granted" ? "forehead-setup" : "countdown");
   };
 
-  const clearHistory = () => {
-    clearRoundHistory();
-    setHistory([]);
-  };
-
   const startQuickGame = () => {
     setGameMode("quick");
     setTeamSession(null);
@@ -365,8 +360,7 @@ function App() {
 
   const finishRound = (result: RoundResult) => {
     void release();
-    const nextHistory = addRoundToHistory(result);
-    setHistory(nextHistory);
+    history.record(result);
     setRoundResult(result);
     if (teamSession) {
       const nextSession = addTeamRound(teamSession, result);
@@ -401,7 +395,6 @@ function App() {
       classroomOnly={classroomOnly}
       gameNotice={gameNotice}
       frame={withPwaBanner}
-      onClearHistory={clearHistory}
       onGoToScreen={goToScreen}
       onHomePlay={startQuickGame}
       onTeamStart={startTeamGame}

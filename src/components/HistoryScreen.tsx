@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { RoundResult } from "../types";
 import { downloadText } from "../services/download";
 import { exportHistoryCsv } from "../services/roundHistory";
@@ -10,6 +10,7 @@ import "../styles/recaps.css";
 
 interface HistoryScreenProps {
   history: RoundResult[];
+  notice?: ReactNode;
   onClear: () => void;
   onBack: () => void;
 }
@@ -42,23 +43,24 @@ function HistoryCard({ round }: { round: RoundResult }) {
   );
 }
 
-export function HistoryScreen({ history, onClear, onBack }: HistoryScreenProps) {
+export function HistoryScreen({ history, notice, onClear, onBack }: HistoryScreenProps) {
   const [confirmClear, setConfirmClear] = useState(false);
   const totalCorrect = history.reduce((total, round) => total + round.correctCards.length, 0);
   const decksPlayed = new Set(history.map(({ deckId }) => deckId)).size;
   return (
     <ScreenLayout title="Round History" eyebrow="Your recent games" className="history-screen" actions={<button className="button button--ghost" type="button" onClick={onBack}><Icon name="back" />Home</button>}>
-      {history.length > 0 && <dl className="history-summary" aria-label="Saved round totals">
+      {notice}
+      {history.length > 0 && <dl className="history-summary" aria-label="Round totals">
         <div><dt>Rounds</dt><dd>{history.length}</dd></div><div><dt>Correct guesses</dt><dd>{totalCorrect}</dd></div><div><dt>Decks played</dt><dd>{decksPlayed}</dd></div>
       </dl>}
       <div className="button-row history-actions">
-        <p className="recap-privacy"><Icon name="history" />Saved on this browser. Team and player names are excluded.</p>
+        <p className="recap-privacy"><Icon name="history" />Up to 100 rounds on this browser. New scores omit team and player names.</p>
         <div className="button-row">
           <button className="button button--small button--secondary" type="button" disabled={history.length === 0} onClick={() => downloadText(exportHistoryCsv(history), "tilted-round-history.csv", "text/csv")}>Export anonymous CSV</button>
-          <button className="button button--small button--danger" type="button" disabled={history.length === 0} onClick={() => setConfirmClear(true)}>Clear history</button>
+          <button className="button button--small button--danger" type="button" disabled={!notice && history.length === 0} onClick={() => setConfirmClear(true)}>Clear history</button>
         </div>
       </div>
-      {history.length === 0 ? <section className="history-empty"><div className="history-empty__illustration"><Icon name="history" /></div><h2>Your next great round starts here.</h2><p>No rounds played yet. Finish a round to save its score and review the cards.</p><button className="button button--primary" type="button" onClick={onBack}>Back to games<Icon name="arrow" /></button></section> : (
+      {history.length === 0 ? !notice && <section className="history-empty"><div className="history-empty__illustration"><Icon name="history" /></div><h2>Your next great round starts here.</h2><p>No rounds played yet. Finish a round to save its score and review the cards.</p><button className="button button--primary" type="button" onClick={onBack}>Back to games<Icon name="arrow" /></button></section> : (
         <section className="history-list" aria-label="Round history">{history.map((round) => <HistoryCard key={round.id} round={round} />)}</section>
       )}
       {confirmClear && <ConfirmDialog title="Clear all round history?" description="This removes saved round history from this browser. Custom decks and preferences are kept." confirmLabel="Clear History" destructive onConfirm={() => { setConfirmClear(false); onClear(); }} onCancel={() => setConfirmClear(false)} />}
