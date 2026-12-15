@@ -78,6 +78,23 @@ describe("App landscape gate", () => {
     expect(screen.getByRole("button", { name: "Correct" })).toBeVisible();
   });
 
+  it("remembers the player's control choice across visits in both directions", async () => {
+    for (const next of ["Tilt Off", "Tilt On"]) {
+      const view = render(<App />);
+      await openScreens("Quick Round");
+      fireEvent.click(screen.getByRole("button", { name: "4th Grade Math Review" }));
+      const choice = screen.getByRole("button", { name: next, pressed: false });
+      fireEvent.click(choice);
+      expect(choice).toHaveAttribute("aria-pressed", "true");
+      view.unmount();
+    }
+
+    render(<App />);
+    await openScreens("Quick Round");
+    fireEvent.click(screen.getByRole("button", { name: "4th Grade Math Review" }));
+    expect(screen.getByRole("button", { name: "Tilt On", pressed: true })).toBeVisible();
+  });
+
   it("offers a button-only round when motion permission is denied", async () => {
     Object.defineProperty(window, "DeviceOrientationEvent", {
       configurable: true,
@@ -90,7 +107,7 @@ describe("App landscape gate", () => {
       value: class DeviceMotionEvent {},
     });
     setViewport(844, 390);
-    render(<App />);
+    const view = render(<App />);
 
     await openScreens("Quick Round");
     fireEvent.click(screen.getByRole("button", { name: "4th Grade Math Review" }));
@@ -105,6 +122,12 @@ describe("App landscape gate", () => {
     fireEvent.click(fallbackButton);
     expect(screen.getByText("Ready?")).toBeVisible();
     expect(screen.queryByText(/Down = Correct/)).not.toBeInTheDocument();
+
+    view.unmount();
+    render(<App />);
+    await openScreens("Quick Round");
+    fireEvent.click(screen.getByRole("button", { name: "4th Grade Math Review" }));
+    expect(screen.getByRole("button", { name: "Tilt On", pressed: true })).toBeVisible();
   });
 
   it("shows the first Team Game phone-holder handoff after deck selection", async () => {

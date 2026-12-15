@@ -5,6 +5,7 @@ import {
   writeStoredValue,
 } from "./safeStorage";
 
+const TILT_ENABLED_KEY = "tilted.tiltEnabled.v1";
 export const REVERSE_TILT_KEY = "tilted.reverseTilt.v1";
 export const SOUND_EFFECTS_KEY = "tilted.soundEffects.v1";
 const MUSIC_KEY = "tilted.music.v1";
@@ -22,6 +23,14 @@ function loadBooleanPreference(key: string, defaultValue: boolean, storage?: Sto
 
 function saveBooleanPreference(key: string, value: boolean, storage?: Storage): void {
   writeStoredValue(getBrowserStorage(storage), key, String(value));
+}
+
+export function loadTiltEnabled(storage?: Storage): boolean {
+  return loadBooleanPreference(TILT_ENABLED_KEY, true, storage);
+}
+
+export function saveTiltEnabled(value: boolean, storage?: Storage): void {
+  saveBooleanPreference(TILT_ENABLED_KEY, value, storage);
 }
 
 export function loadReverseTilt(storage?: Storage): boolean {

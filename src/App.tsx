@@ -21,6 +21,7 @@ import { useRoundHistory } from "./hooks/useRoundHistory";
 import { addTeamRound, createRematch, isTeamSessionComplete } from "./services/teamSession";
 import { canUseBrowserStorage } from "./services/safeStorage";
 import {
+  loadTiltEnabled,
   loadReverseTilt,
   loadClassroomOnly,
   loadFavoriteDecks,
@@ -31,6 +32,7 @@ import {
   loadVolume,
   saveMusic,
   saveVolume,
+  saveTiltEnabled,
   saveReverseTilt,
   saveClassroomOnly,
   saveFavoriteDecks,
@@ -100,11 +102,12 @@ function App() {
   const [gameNotice, setGameNotice] = useState<string | null>(null);
   const [sharedDeckImport, setSharedDeckImport] = useState(() => readSharedDeckFromLocation());
   const [settings, setSettings] = useState<RoundSettings>(() => {
+    const motionEnabled = loadTiltEnabled();
     const sensitivityPreset = loadSensitivity();
     return {
       deckId: "",
       durationSeconds: 60,
-      motionEnabled: true,
+      motionEnabled,
       reverseTilt: loadReverseTilt(),
       tiltThreshold: tiltThresholds[sensitivityPreset],
       sensitivityPreset,
@@ -112,7 +115,7 @@ function App() {
       soundVolume: loadVolume(),
       musicEnabled: loadMusic(),
       vibrationEnabled: loadVibration(),
-      gameplayStyle: "forehead",
+      gameplayStyle: motionEnabled ? "forehead" : "review",
       difficultyFilter: "all",
       subcategoryFilter: "",
       cycleDeck: false,
@@ -237,6 +240,7 @@ function App() {
 
   const updateSettings = (nextSettings: RoundSettings) => {
     cancelPermission();
+    if (nextSettings.motionEnabled !== settings.motionEnabled) saveTiltEnabled(nextSettings.motionEnabled);
     if (nextSettings.reverseTilt !== settings.reverseTilt) saveReverseTilt(nextSettings.reverseTilt);
     if (nextSettings.sensitivityPreset !== settings.sensitivityPreset) saveSensitivity(nextSettings.sensitivityPreset);
     if (nextSettings.soundEnabled !== settings.soundEnabled) saveSoundEffects(nextSettings.soundEnabled);
@@ -327,7 +331,8 @@ function App() {
   };
 
   const continueWithoutMotion = () => {
-    updateSettings({ ...settings, gameplayStyle: "review", motionEnabled: false });
+    cancelPermission();
+    setSettings({ ...settings, gameplayStyle: "review", motionEnabled: false });
     prepareRound();
     startWhenLandscape("countdown");
   };
