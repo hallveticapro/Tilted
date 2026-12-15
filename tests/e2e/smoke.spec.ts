@@ -49,6 +49,8 @@ test("forced colors leave the title legible without a matching stroke or shadow"
   await expect(title).toBeVisible();
   await expect(title).toHaveCSS("-webkit-text-stroke-width", "0px");
   await expect(title).toHaveCSS("filter", "none");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole("main")).toHaveCSS("background-image", "none");
 });
 
 test("rotating the deck picker keeps the selected category in view", async ({ page }) => {
