@@ -14,7 +14,6 @@ import { GameScreen } from "./GameScreen";
 import type { useRoundHistory } from "../hooks/useRoundHistory";
 import { HistoryNotice } from "./HistoryNotice";
 import { HistoryScreen } from "./HistoryScreen";
-import { HomeScreen } from "./HomeScreen";
 import { HowToPlayScreen } from "./HowToPlayScreen";
 import { LandscapeGateScreen } from "./LandscapeGateScreen";
 import { MotionDiagnosticScreen } from "./MotionDiagnosticScreen";
@@ -27,7 +26,7 @@ interface AppScreensProps {
   screen: Screen;
   customDecks: Deck[];
   importedDeckId?: string;
-  selectedDeck: Deck;
+  virtualDeck: Deck | null;
   settings: RoundSettings;
   motion: ReturnType<typeof useMotionControls>;
   tiltModeEnabled: boolean;
@@ -40,7 +39,6 @@ interface AppScreensProps {
   gameNotice: string | null;
   frame: (content: ReactNode, showBanner?: boolean) => ReactNode;
   onGoToScreen: (screen: NavigationScreen) => void;
-  onHomePlay: () => void;
   onTeamStart: (session: TeamSession) => void;
   onTeamQuit: () => void;
   onRematch: () => void;
@@ -64,11 +62,11 @@ interface AppScreensProps {
   onDecksChange: (decks: Deck[]) => void;
 }
 
-export function AppScreens({
+export default function AppScreens({
   screen,
   customDecks,
   importedDeckId,
-  selectedDeck,
+  virtualDeck,
   settings,
   motion,
   tiltModeEnabled,
@@ -81,7 +79,6 @@ export function AppScreens({
   gameNotice,
   frame,
   onGoToScreen,
-  onHomePlay,
   onTeamStart,
   onTeamQuit,
   onRematch,
@@ -106,19 +103,8 @@ export function AppScreens({
 }: AppScreensProps) {
   const [lastView, setLastView] = useState<DeckView>();
 
-  if (screen === "home") {
-    return frame(
-      <HomeScreen
-        onPlay={() => { setLastView(undefined); onHomePlay(); }}
-        soundEnabled={settings.soundEnabled}
-        onToggleSound={() => onSettingsChange({ ...settings, soundEnabled: !settings.soundEnabled })}
-        onTeamGame={() => { setLastView(undefined); onGoToScreen("team-setup"); }}
-        onHistory={() => onGoToScreen("history")}
-        onEditDecks={() => { setLastView(undefined); onGoToScreen("editor"); }}
-        onHowToPlay={() => onGoToScreen("how-to-play")}
-      />,
-    );
-  }
+  const selectedDeck = virtualDeck ?? builtInDecks.find(({ id }) => id === settings.deckId)
+    ?? customDecks.find(({ id }) => id === settings.deckId) ?? builtInDecks[0];
 
   if (screen === "history") {
     const allowed = classroomOnly

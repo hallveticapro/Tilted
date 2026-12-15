@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useReducer, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { ConfirmDialog } from "./components/ConfirmDialog";
-import { AppScreens } from "./components/AppScreens";
+import { HomeScreen } from "./components/HomeScreen";
 import { PwaBanner } from "./components/PwaBanner";
 import { SharedDeckNotice } from "./components/SharedDeckNotice";
-import { builtInDecks } from "./data/builtInDecks";
 import { getIsPortrait, useLandscapeOrientation } from "./hooks/useLandscapeOrientation";
 import { useMotionControls } from "./hooks/useMotionControls";
 import { useRoundDisplay } from "./hooks/useRoundDisplay";
@@ -41,9 +40,36 @@ import {
 } from "./services/preferences";
 import type { Deck, RoundResult, RoundSettings, TeamSession } from "./types";
 
+function LoadFailure({ onGoToScreen }: { onGoToScreen: (screen: NavigationScreen) => void }) {
+  return (
+    <main className="screen screen--compact stack">
+      <h1>Tilted couldn’t load the game</h1>
+      <p>Connect to the internet and reload to finish downloading the game files.</p>
+      <button type="button" className="button button--primary" onClick={() => window.location.reload()}>Reload Tilted</button>
+      <button type="button" className="button" onClick={() => onGoToScreen("home")}>Home</button>
+    </main>
+  );
+}
+
 function App() {
+  const [AppScreens, setAppScreens] = useState<typeof import("./components/AppScreens").default>();
+  useEffect(() => {
+    void import("./components/AppScreens").then(
+      (module) => setAppScreens(() => module.default),
+      () => setAppScreens(() => LoadFailure),
+    );
+  }, []);
   const [flow, dispatchFlow] = useReducer(appFlowReducer, initialAppFlowState);
   const { screen } = flow;
+  const visibleScreen = screen === "home" || AppScreens ? screen : "loading";
+  useLayoutEffect(() => {
+    const main = document.querySelector("main");
+    if (!main) return;
+    main.tabIndex = -1;
+    main.focus({ preventScroll: true });
+    document.scrollingElement?.scrollTo?.(0, 0);
+  }, [visibleScreen]);
+
   const [customDecks, setCustomDecks] = useState<Deck[]>(() => loadCustomDecks());
   const [importedDeckId, setImportedDeckId] = useState<string>();
   const libraryChanged = useRef(false);
@@ -76,7 +102,7 @@ function App() {
   const [settings, setSettings] = useState<RoundSettings>(() => {
     const sensitivityPreset = loadSensitivity();
     return {
-      deckId: builtInDecks[0].id,
+      deckId: "",
       durationSeconds: 60,
       motionEnabled: true,
       reverseTilt: loadReverseTilt(),
@@ -96,8 +122,6 @@ function App() {
   });
   const tiltModeEnabled = settings.gameplayStyle === "forehead" && settings.motionEnabled;
 
-  const selectedDeck = virtualDeck ?? builtInDecks.find(({ id }) => id === settings.deckId)
-    ?? customDecks.find(({ id }) => id === settings.deckId) ?? builtInDecks[0];
   const isPortrait = useLandscapeOrientation();
   const motion = useMotionControls({
     enabled: tiltModeEnabled,
@@ -115,14 +139,6 @@ function App() {
       void release();
     }
   };
-  useEffect(() => {
-    const main = document.querySelector("main");
-    if (main) {
-      main.tabIndex = -1;
-      main.focus({ preventScroll: true });
-      document.scrollingElement?.scrollTo?.(0, 0);
-    }
-  }, [screen]);
   useEffect(() => {
     const onHashChange = () => setSharedDeckImport(readSharedDeckFromLocation());
     window.addEventListener("hashchange", onHashChange);
@@ -396,12 +412,35 @@ function App() {
     goToScreen("setup");
   };
 
+  if (screen === "home") {
+    return withPwaBanner(
+      <HomeScreen
+        onPlay={startQuickGame}
+        soundEnabled={settings.soundEnabled}
+        onToggleSound={() => updateSettings({ ...settings, soundEnabled: !settings.soundEnabled })}
+        onTeamGame={() => goToScreen("team-setup")}
+        onHistory={() => goToScreen("history")}
+        onEditDecks={() => goToScreen("editor")}
+        onHowToPlay={() => goToScreen("how-to-play")}
+      />,
+    );
+  }
+
+  if (!AppScreens) {
+    return (
+      <main className="screen screen--compact stack">
+        <p role="status">Loading the game…</p>
+        <button type="button" className="button" onClick={returnHome}>Back to menu</button>
+      </main>
+    );
+  }
+
   return (
     <AppScreens
       screen={screen}
       customDecks={customDecks}
       importedDeckId={importedDeckId}
-      selectedDeck={selectedDeck}
+      virtualDeck={virtualDeck}
       settings={settings}
       motion={motion}
       tiltModeEnabled={tiltModeEnabled}
@@ -414,7 +453,6 @@ function App() {
       gameNotice={gameNotice}
       frame={withPwaBanner}
       onGoToScreen={goToScreen}
-      onHomePlay={startQuickGame}
       onTeamStart={startTeamGame}
       onRematch={rematch}
       onTeamQuit={quitTeamGame}

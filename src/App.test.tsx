@@ -18,6 +18,13 @@ const originalInnerHeight = window.innerHeight;
 const originalDeviceOrientationEvent = window.DeviceOrientationEvent;
 const originalDeviceMotionEvent = window.DeviceMotionEvent;
 
+async function openScreens(name: string) {
+  await act(async () => {
+    fireEvent.click(screen.getByRole("button", { name }));
+    await vi.dynamicImportSettled();
+  });
+}
+
 function setViewport(width: number, height: number) {
   Object.defineProperty(window, "innerWidth", { configurable: true, value: width });
   Object.defineProperty(window, "innerHeight", { configurable: true, value: height });
@@ -45,11 +52,11 @@ describe("App landscape gate", () => {
     window.history.replaceState(null, "", "/");
   });
 
-  it("directs portrait players to rotate before a button-only round", () => {
+  it("directs portrait players to rotate before a button-only round", async () => {
     setViewport(390, 844);
     render(<App />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Quick Round" }));
+    await openScreens("Quick Round");
     fireEvent.click(screen.getByRole("button", { name: "4th Grade Math Review" }));
     fireEvent.click(screen.getByRole("button", { name: "Tilt Off" }));
     fireEvent.click(screen.getByRole("button", { name: "Start Round" }));
@@ -84,7 +91,7 @@ describe("App landscape gate", () => {
     setViewport(844, 390);
     render(<App />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Quick Round" }));
+    await openScreens("Quick Round");
     fireEvent.click(screen.getByRole("button", { name: "4th Grade Math Review" }));
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: "Start Round" }));
@@ -99,11 +106,11 @@ describe("App landscape gate", () => {
     expect(screen.queryByText(/Down = Correct/)).not.toBeInTheDocument();
   });
 
-  it("shows the first Team Game phone-holder handoff after deck selection", () => {
+  it("shows the first Team Game phone-holder handoff after deck selection", async () => {
     setViewport(844, 390);
     render(<App />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Team Game" }));
+    await openScreens("Team Game");
     fireEvent.click(screen.getByRole("button", { name: "Choose a Deck" }));
     fireEvent.click(screen.getByRole("button", { name: "4th Grade Math Review" }));
 
@@ -111,23 +118,23 @@ describe("App landscape gate", () => {
     expect(screen.getByText(/Hand the phone to/)).toHaveTextContent("Team 1");
   });
 
-  it("shows the storage banner on a non-home screen", () => {
+  it("shows the storage banner on a non-home screen", async () => {
     vi.mocked(canUseBrowserStorage).mockReturnValue(false);
     render(<App />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Quick Round" }));
+    await openScreens("Quick Round");
 
     expect(screen.getByRole("status")).toHaveTextContent(
       "Browser storage is unavailable. Custom decks and history will not survive a refresh.",
     );
   });
 
-  it("hides the storage banner during active gameplay", () => {
+  it("hides the storage banner during active gameplay", async () => {
     vi.mocked(canUseBrowserStorage).mockReturnValue(false);
     setViewport(844, 390);
     render(<App />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Quick Round" }));
+    await openScreens("Quick Round");
     expect(screen.getByText(/Browser storage is unavailable/)).toBeVisible();
 
     fireEvent.click(screen.getByRole("button", { name: "4th Grade Math Review" }));
@@ -142,7 +149,7 @@ describe("App landscape gate", () => {
     expect(screen.queryByText(/Browser storage is unavailable/)).not.toBeInTheDocument();
   });
 
-  it("imports a valid shared deck into the editor and clears the URL hash", () => {
+  it("imports a valid shared deck into the editor and clears the URL hash", async () => {
     const sharedDeck: Deck = {
       id: "shared",
       name: "Shared Review",
@@ -155,7 +162,7 @@ describe("App landscape gate", () => {
     expect(screen.getByLabelText("Shared deck import")).toHaveTextContent(
       'Import the shared deck "Shared Review Imported"?',
     );
-    fireEvent.click(screen.getByRole("button", { name: "Import Shared Deck" }));
+    await openScreens("Import Shared Deck");
 
     expect(screen.getByRole("heading", { name: "Deck Workshop" })).toBeVisible();
     expect(screen.getByRole("button", { name: /Shared Review Imported/ })).toBeVisible();
@@ -187,14 +194,14 @@ describe("App landscape gate", () => {
     expect(window.location.hash).toBe("");
   });
 
-  it("keeps the completed round when a portrait replay is canceled", () => {
+  it("keeps the completed round when a portrait replay is canceled", async () => {
     setViewport(844, 390);
     localStorage.setItem("tilted.customDecks.v1", JSON.stringify([
       { id: "one", name: "Test sprint", cards: [{ id: "single", prompt: "Comet" }] },
     ]));
     render(<App />);
     const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
-    click("Quick Round");
+    await openScreens("Quick Round");
     click("Test sprint");
     click("Tilt Off");
     click("Start Round");
@@ -219,7 +226,7 @@ describe("App landscape gate", () => {
     setViewport(844, 390);
     render(<App />);
     const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
-    click("Quick Round");
+    await openScreens("Quick Round");
     click("4th Grade Math Review");
     click("Start Round");
     click("Change Deck");
@@ -227,11 +234,11 @@ describe("App landscape gate", () => {
     expect(screen.getByRole("heading", { name: "Choose a Deck" })).toBeVisible();
   });
 
-  it("lets button-only players with rotation locked start in portrait", () => {
+  it("lets button-only players with rotation locked start in portrait", async () => {
     setViewport(390, 844);
     render(<App />);
     const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
-    click("Quick Round");
+    await openScreens("Quick Round");
     click("4th Grade Math Review");
     click("Tilt Off");
     click("Start Round");
@@ -249,28 +256,28 @@ describe("Workshop navigation", () => {
   });
   afterEach(() => window.history.replaceState(null, "", "/"));
 
-  it("opens the just-imported deck even when an older one already exists", () => {
+  it("opens the just-imported deck even when an older one already exists", async () => {
     window.history.replaceState(null, "", createDeckShareUrl({ ...original, name: "Fresh deck" }));
     render(<App />);
-    click("Import Shared Deck");
+    await openScreens("Import Shared Deck");
     expect(screen.getByLabelText("Deck Name")).toHaveValue("Fresh deck Imported");
     click("Play Deck");
     expect(screen.getByRole("heading", { name: "Round Setup" })).toBeVisible();
     expect(screen.getByText("Fresh deck Imported")).toBeVisible();
   });
 
-  it("returns to the picker that opened the workshop", () => {
+  it("returns to the picker that opened the workshop", async () => {
     render(<App />);
-    click("Quick Round");
+    await openScreens("Quick Round");
     click("Your Decks");
     click("Manage Decks");
     click("Done");
     expect(screen.getByRole("button", { name: "Your Decks" })).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("picks up a saved library change from another tab", () => {
+  it("picks up a saved library change from another tab", async () => {
     render(<App />);
-    click("Quick Round");
+    await openScreens("Quick Round");
     localStorage.setItem("tilted.customDecks.v1", JSON.stringify([{ ...original, name: "New title" }]));
     fireEvent(window, new StorageEvent("storage", { key: "tilted.customDecks.v1" }));
     expect(screen.getByRole("button", { name: "New title" })).toBeVisible();

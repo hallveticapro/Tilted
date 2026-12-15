@@ -1,0 +1,37 @@
+import { expect, test } from "@playwright/test";
+
+test.use({ serviceWorkers: "block" });
+
+test("an interrupted download keeps the menu usable and can be retried", async ({ page }) => {
+  const game = "**/assets/AppScreens-*.js";
+  await page.route(game, (route) => route.abort());
+  await page.goto("/");
+  await page.getByRole("button", { name: "Quick Round" }).click();
+  await expect(page.getByRole("heading", { name: /couldn’t load the game/ })).toBeVisible();
+  await page.getByRole("button", { name: "Home", exact: true }).click();
+  await page.getByRole("button", { name: "Create/Edit Decks" }).click();
+  await page.unroute(game);
+  await page.getByRole("button", { name: "Reload Tilted" }).click();
+  await page.getByRole("button", { name: "Quick Round" }).click();
+  await expect(page.getByRole("main")).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Choose a Deck" })).toBeVisible();
+});
+
+test("the menu responds during a slow game download and respects cancellation", async ({ page }) => {
+  let release!: () => void;
+  const pending = new Promise<void>((done) => { release = done; });
+  await page.route("**/assets/AppScreens-*.js", async (route) => {
+    await pending;
+    await route.continue();
+  });
+  await page.goto("/");
+  await page.getByRole("button", { name: "Quick Round" }).click();
+  await page.getByRole("button", { name: "Back to menu" }).click();
+  const gameReady = page.waitForResponse("**/assets/AppScreens-*.js");
+  release();
+  await gameReady;
+  const team = page.getByRole("button", { name: "Team Game" });
+  await expect(team).toBeVisible();
+  await team.click();
+  await expect(page.getByRole("heading", { name: "Team Game" })).toBeVisible();
+});
