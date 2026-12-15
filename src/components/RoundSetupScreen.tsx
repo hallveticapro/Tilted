@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type MouseEvent } from "react";
 import type { Deck, RoundSettings } from "../types";
 import { getRoundCards, tiltThresholds } from "../services/roundSettings";
 import { playCue, primeAudio, setVolume } from "../services/audio";
@@ -33,9 +33,11 @@ export function RoundSetupScreen({
 }: RoundSetupScreenProps) {
   const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
   const [audioUnavailable, setAudioUnavailable] = useState(false);
-  const previewSound = async () => {
+  const previewSound = async (event: MouseEvent<HTMLButtonElement>) => {
+    const button = event.currentTarget;
     setVolume(settings.soundVolume ?? 75);
     const ready = await primeAudio();
+    if (!button.isConnected || button.disabled) return;
     setAudioUnavailable(!ready);
     if (ready) playCue("preview");
   };

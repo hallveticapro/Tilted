@@ -8,7 +8,7 @@ import { useMotionControls } from "./hooks/useMotionControls";
 import { useRoundDisplay } from "./hooks/useRoundDisplay";
 import { usePwaStatus } from "./hooks/usePwaStatus";
 import { tiltThresholds } from "./services/roundSettings";
-import { primeAudio, setVolume } from "./services/audio";
+import { playCue, primeAudio, setVolume } from "./services/audio";
 import {
   appFlowReducer,
   initialAppFlowState,
@@ -396,13 +396,11 @@ function App() {
     void release();
     history.record(result);
     setRoundResult(result);
-    if (teamSession) {
-      const nextSession = addTeamRound(teamSession, result);
-      setTeamSession(nextSession);
-      dispatchFlow({ type: "round-ended", teamComplete: isTeamSessionComplete(nextSession) });
-    } else {
-      dispatchFlow({ type: "round-ended", teamComplete: false });
-    }
+    const nextSession = teamSession && addTeamRound(teamSession, result);
+    const teamComplete = Boolean(nextSession && isTeamSessionComplete(nextSession));
+    if (nextSession) setTeamSession(nextSession);
+    if (settings.soundEnabled) playCue(teamComplete ? "finale" : "finish");
+    dispatchFlow({ type: "round-ended", teamComplete });
   };
 
   const quitRound = () => {

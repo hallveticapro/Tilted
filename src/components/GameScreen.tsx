@@ -104,7 +104,6 @@ export function GameScreen({
       }
 
       finishedRef.current = true;
-      if (settings.soundEnabled) playCue("finish");
       onRoundEnd(
         buildRoundResult(deck, settings.durationSeconds, outcomes, {
           gameMode,
@@ -114,7 +113,7 @@ export function GameScreen({
         }),
       );
     },
-    [deck, gameMode, onRoundEnd, playerName, settings.durationSeconds, settings.soundEnabled, teamId, teamName],
+    [deck, gameMode, onRoundEnd, playerName, settings.durationSeconds, teamId, teamName],
   );
 
   const { remainingSeconds, isPaused, togglePause, canScore } = useTimer({

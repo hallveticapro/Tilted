@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import * as audio from "./services/audio";
 import { canUseBrowserStorage } from "./services/safeStorage";
 import { createDeckShareUrl } from "./services/deckSharing";
 import App from "./App";
@@ -116,6 +117,36 @@ describe("App landscape gate", () => {
 
     expect(screen.getByRole("heading", { name: "Team 1's turn" })).toBeVisible();
     expect(screen.getByText(/Hand the phone to/)).toHaveTextContent("Team 1");
+  });
+
+  it("plays one finish cue per turn and saves the finale for the end of a match", async () => {
+    setViewport(844, 390);
+    localStorage.setItem("tilted.customDecks.v1", JSON.stringify([
+      { id: "one", name: "Fast finish", cards: [{ id: "single", prompt: "Comet" }] },
+    ]));
+    const cues = vi.spyOn(audio, "playCue");
+    try {
+      render(<App />);
+      const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+      await openScreens("Team Game");
+      fireEvent.change(screen.getByLabelText("Total rounds"), { target: { value: "2" } });
+      click("Choose a Deck");
+      click("Fast finish");
+      for (const firstTurn of [true, false]) {
+        click("Set Up Round");
+        if (firstTurn) click("Tilt Off");
+        click("Start Round");
+        for (let step = 0; step < 3; step++) act(() => vi.advanceTimersByTime(1000));
+        click(firstTurn ? "Correct" : "Pass");
+        act(() => vi.advanceTimersByTime(500));
+        if (firstTurn) click("Next Team");
+      }
+      expect(screen.getByRole("heading", { name: "Game Complete!" })).toBeVisible();
+      expect(cues.mock.calls.flat().filter((cue) => cue === "finish" || cue === "finale"))
+        .toEqual(["finish", "finale"]);
+    } finally {
+      cues.mockRestore();
+    }
   });
 
   it("shows the storage banner on a non-home screen", async () => {

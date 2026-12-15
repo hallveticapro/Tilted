@@ -4,6 +4,7 @@ import { getSessionStandings } from "../services/teamSession";
 import { ScreenLayout } from "./ScreenLayout";
 import { ResultList } from "./EndRoundScreen";
 import { Icon } from "./Icon";
+import { TrophyArt } from "./TrophyArt";
 import "../styles/recaps.css";
 
 interface TeamResultsScreenProps {
@@ -26,7 +27,7 @@ export function TeamResultsScreen({ notice, session, onHome, onPlayAgain, onRema
     <ScreenLayout title="Game Complete!" eyebrow={`${session.rounds.length} ${session.rounds.length === 1 ? "round" : "rounds"} played`} className="team-results-screen" compact>
       {notice}
       <section className="team-finale" aria-label="Game result">
-        <div className="team-finale__icon"><Icon name={tied || !hasPlayed ? "team" : "trophy"} /></div>
+        {hasPlayed && <TrophyArt />}
         <p>{!hasPlayed ? "No rounds played" : tied ? "It's a tie!" : "The winners"}</p>
         {hasPlayed && <h2>{winningNames}</h2>}
         <strong className="team-finale__score">{topScore}<span>{topScore === 1 ? "point" : "points"}{tied && hasPlayed ? " each" : ""}</span></strong>

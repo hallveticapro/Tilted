@@ -64,9 +64,20 @@
 .standings-list__score { font: 400 2rem/1 var(--display); flex: none; }
 .standings-list__rank { display: grid; place-items: center; flex: none; width: 2rem; height: 2rem; border: 1.5px solid var(--ink); border-radius: 50%; background: var(--paper); font-weight: 1000; }
 .team-quit { min-height: 2.75rem; margin-bottom: -.4rem; color: #8e1531; font-size: .85rem; text-decoration: underline; text-underline-offset: .2rem; }
-.team-finale { position: relative; display: grid; justify-items: center; gap: .5rem; margin-top: 2.4rem; padding: 2.75rem 1.25rem 1.5rem; border: var(--edge); border-radius: 1.4rem; background: var(--gold); box-shadow: var(--lift); text-align: center; }
-.team-finale__icon { position: absolute; top: -1.8rem; display: grid; place-items: center; width: 4rem; height: 4rem; border: var(--edge); border-radius: 1rem; background: var(--mint); transform: rotate(-8deg); }
-.team-finale__icon .icon { width: 2.4rem; height: 2.4rem; }
+.team-finale {
+  position: relative;
+  display: grid;
+  justify-items: center;
+  gap: .5rem;
+  margin-top: 4.25rem;
+  padding: 3.9rem 1.25rem 1.5rem;
+  border: var(--edge);
+  border-radius: 1.4rem;
+  background: repeating-conic-gradient(from 3deg at 50% 10%, #ffda65 0deg 9deg, var(--gold) 9deg 22deg);
+  box-shadow: var(--lift);
+  text-align: center;
+}
+.trophy-art { position: absolute; top: -3rem; width: min(19.375rem, 97%); overflow: visible; pointer-events: none; }
 .team-finale > p { font-size: .8rem; font-weight: 1000; text-transform: uppercase; letter-spacing: .09em; }
 .team-finale > h2 { max-width: 100%; margin: .2rem 0; font-size: clamp(2rem,5vw,2.8rem); }
 .team-finale__score { display: flex; align-items: baseline; justify-content: center; gap: .5rem; font: 400 4.5rem/1 var(--display); }
@@ -188,7 +199,26 @@
   .guide-mode { gap: .8rem; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .recap-score__mark, .team-finale__icon { animation: recap-pop .4s cubic-bezier(.2,.8,.2,1) both; }
+  .recap-score__mark { animation: recap-pop .4s cubic-bezier(.2,.8,.2,1) both; }
+  .trophy-art__cup { transform-origin: 50% 90%; animation: trophy-lift .62s cubic-bezier(.21,.66,.39,1) both; }
+  .trophy-art__ribbons { transform-origin: center; animation: ribbons .5s .12s ease-out both; }
+  .trophy-art__glint { transform-origin: 62% 13%; animation: glint .49s .4s ease-out both; }
+  @keyframes trophy-lift {
+    from { opacity: 0; transform: scale(.62) translateY(18px) rotate(-22deg); }
+    44% { opacity: 1; transform: scale(1.06) translateY(-3px) rotate(7deg); }
+    75% { transform: scale(.96) rotate(-3deg); }
+    to { transform: none; }
+  }
+  @keyframes ribbons {
+    from { opacity: 0; transform: scale(.46) translateY(15px); }
+    70% { opacity: 1; transform: scale(1.02) translateY(-4px); }
+    to { transform: none; }
+  }
+  @keyframes glint {
+    from { transform: scale(0) rotate(-26deg); }
+    44% { transform: scale(1.5) rotate(12deg); }
+    to { transform: none; }
+  }
   @keyframes recap-pop { from { opacity: 0; scale: .6; } to { opacity: 1; scale: 1; } }
 }
 .history-notice { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; margin-bottom: 1.4rem; }

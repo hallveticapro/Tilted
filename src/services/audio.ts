@@ -1,6 +1,6 @@
 import type { CardOutcome } from "../types";
 
-type Cue = CardOutcome | "ready" | "count" | "start" | "tick" | "finish" | "preview";
+type Cue = CardOutcome | "ready" | "count" | "start" | "tick" | "finish" | "finale" | "preview";
 type Note = [pitch: number, at: number, length: number, level: number];
 
 const phrases: Record<Cue, Note[]> = {
@@ -10,16 +10,38 @@ const phrases: Record<Cue, Note[]> = {
   correct: [[74, 0, .23, .2], [81, .09, .35, .18], [78, .09, .27, .08]],
   pass: [[62, 0, .19, .17], [57, .09, .24, .16]],
   tick: [[74, 0, .085, .09], [62, 0, .06, .065]],
-  finish: [[69, 0, .22, .14], [66, .115, .2, .13], [64, .23, .2, .12], [62, .35, .62, .18], [69, .35, .55, .12], [74, .35, .55, .1]],
+  finish: [
+    [69, 0, .22, .14], [66, .115, .2, .13], [64, .23, .2, .12],
+    [62, .35, .62, .18], [69, .35, .55, .12], [74, .35, .55, .1],
+  ],
+  finale: [
+    [69, 0, .2, .16], [50, 0, .43, .15], [74, .09, .28, .14], [78, .21, .37, .105],
+    [76, .36, .18, .1], [69, .44, .21, .14],
+    [50, .59, .62, .13], [74, .59, .65, .135], [66, .6, .7, .115], [81, .64, .5, .065],
+  ],
   preview: [[69, 0, .24, .13], [74, .12, .39, .16]],
 };
 
 let output: GainNode | undefined;
 let volume = 75;
 
+function fadeTo(bus: GainNode, target: number) {
+  const now = bus.context.currentTime;
+  const level = bus.gain.value;
+  bus.gain.cancelScheduledValues(now);
+  bus.gain.setValueAtTime(level, now);
+  bus.gain.linearRampToValueAtTime(target, now + .018);
+}
+
 export function setVolume(next: number) {
   volume = Math.max(0, Math.min(100, next));
-  if (output) output.gain.setTargetAtTime(volume / 100, output.context.currentTime, .008);
+  if (!output) return;
+  try {
+    fadeTo(output, volume / 100);
+  } catch {
+    output.disconnect();
+    output = undefined;
+  }
 }
 
 export async function primeAudio(): Promise<boolean> {
@@ -28,9 +50,15 @@ export async function primeAudio(): Promise<boolean> {
       const Audio = window.AudioContext ?? (window as Window & { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!Audio) return false;
       const context = new Audio();
-      output = context.createGain();
-      output.gain.value = volume / 100;
-      output.connect(context.destination);
+      try {
+        const master = context.createGain();
+        master.gain.value = volume / 100;
+        master.connect(context.destination);
+        output = master;
+      } catch {
+        await context.close();
+        return false;
+      }
     }
     const context = output.context as AudioContext;
     if (context.state !== "running") await context.resume();
@@ -51,6 +79,7 @@ function pluck(bus: GainNode, start: number, [pitch, at, length, level]: Note) {
     oscillator.frequency.exponentialRampToValueAtTime(frequency, time + .024);
     envelope.gain.setValueAtTime(0, time);
     envelope.gain.linearRampToValueAtTime(peak, time + .005);
+    envelope.gain.exponentialRampToValueAtTime(peak * .105, time + duration * .60);
     envelope.gain.exponentialRampToValueAtTime(.0001, time + duration);
     envelope.gain.linearRampToValueAtTime(0, time + duration + .004);
     oscillator.connect(envelope);
@@ -58,8 +87,8 @@ function pluck(bus: GainNode, start: number, [pitch, at, length, level]: Note) {
     oscillator.start(time);
     oscillator.stop(time + duration + .005);
   };
-  voice(hz, length, level);
-  voice(hz * 2.97, Math.min(length, .105), level * .26);
+  voice(hz, length, level * .92);
+  voice(hz * 2.97, Math.min(length, .105), level * .235);
 }
 
 export function playCue(cue: Cue) {
@@ -88,17 +117,26 @@ const bars = [
 ];
 
 export function startMusic() {
-  if (!output || output.context.state !== "running" || !volume) return;
+  if (!output || output.context.state !== "running" || !volume || document.hidden) return;
   const context = output.context;
-  const bus = context.createGain();
-  bus.connect(output);
+  let bus: GainNode;
+  try {
+    bus = context.createGain();
+    bus.connect(output);
+  } catch {
+    return;
+  }
   let bar = 0;
   let next = context.currentTime;
   let timeout: number;
   const stop = () => {
     clearTimeout(timeout);
-    bus.gain.setTargetAtTime(0, context.currentTime, .015);
-    window.setTimeout(() => bus.disconnect(), 100);
+    try {
+      fadeTo(bus, 0);
+      window.setTimeout(() => bus.disconnect(), 60);
+    } catch {
+      bus.disconnect();
+    }
   };
   const schedule = () => {
     if (document.hidden || context.state !== "running") {
