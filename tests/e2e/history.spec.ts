@@ -121,7 +121,7 @@ test("mixed history stays downloadable until explicitly repaired", async ({ page
   await page.goto("/");
   const button = (name: string) => page.getByRole("button", { name, exact: true });
   await button("Round History").click();
-  await expect(page.getByRole("alert")).toContainText("Some saved rounds are unreadable");
+  await expect(page.getByRole("alert")).toContainText("Some saved rounds or cards are damaged");
   await expect(page.getByText("Night sky", { exact: true })).toBeVisible();
   await expect(page.getByText("Private")).toHaveCount(0);
   await button("Keep readable rounds").click();
@@ -137,4 +137,29 @@ test("mixed history stays downloadable until explicitly repaired", async ({ page
   const saved = await page.evaluate((key) => localStorage.getItem(key), historyKey);
   expect(JSON.parse(saved!)).toEqual([good]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+});
+
+test("a broken clue preserves its prompt and the original file until repair", async ({ page }) => {
+  const card = { id: "c", prompt: "Friction", answer: "A force", clue: 42 };
+  const raw = JSON.stringify([{
+    id: "physics", completedAt: "2026-12-01T12:00:00Z", gameMode: "quick", deckId: "class",
+    deckName: "Science", durationSeconds: 60, outcomes: [{ card, outcome: "pass" }],
+    correctCards: [], passedCards: [card], teamName: "Private",
+  }]);
+  await page.addInitScript(({ key, raw }) => localStorage.setItem(key, raw), { key: historyKey, raw });
+  await page.goto("/");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Round History").click();
+  await expect(page.getByRole("alert")).toContainText("Some saved rounds or cards are damaged");
+  await page.getByRole("button", { name: /Review cards from Science/ }).click();
+  await expect(page.getByText("Friction", { exact: true })).toBeVisible();
+  const [download] = await Promise.all([page.waitForEvent("download"), button("Download original history").click()]);
+  expect(await readFile(await download.path(), "utf8")).toBe(raw);
+  expect(await page.evaluate((key) => localStorage.getItem(key), historyKey)).toBe(raw);
+  await button("Keep readable rounds").click();
+  await button("Replace history").click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  const saved = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), historyKey);
+  expect(saved[0].passedCards).toEqual([{ id: "c", prompt: "Friction", answer: "A force" }]);
+  expect(saved[0]).not.toHaveProperty("teamName");
 });

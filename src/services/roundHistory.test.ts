@@ -46,7 +46,7 @@ describe("roundHistory", () => {
     expect(exportHistoryCsv([teamRound], { includeNames: true })).toContain("Student 1");
   });
 
-  it("drops malformed stored card payloads and rewrites sanitized history", () => {
+  it("shows only valid cards and keeps the source until the user confirms a repair", () => {
     const storedRound = {
       ...result,
       correctCards: [
@@ -58,19 +58,23 @@ describe("roundHistory", () => {
         { id: "bad-passed", prompt: null },
       ],
     };
-    localStorage.setItem("tilted.roundHistory.v1", JSON.stringify([storedRound]));
-
-    expect(loadRoundHistory().rounds).toEqual([
+    const raw = JSON.stringify([storedRound], null, 2);
+    localStorage.setItem(ROUND_HISTORY_KEY, raw);
+    const history = loadRoundHistory();
+    expect(history).toMatchObject({ issue: "damaged", original: raw });
+    expect(localStorage.getItem(ROUND_HISTORY_KEY)).toBe(raw);
+    expect(history.rounds).toEqual([
       expect.objectContaining({
         correctCards: [{ id: "valid", prompt: "Valid prompt" }],
         passedCards: [{ id: "passed", prompt: "Passed prompt" }],
       }),
     ]);
-    expect(localStorage.getItem("tilted.roundHistory.v1")).not.toContain("\"prompt\":42");
-    expect(localStorage.getItem("tilted.roundHistory.v1")).not.toContain("\"prompt\":null");
+    expect(repairRoundHistory(history, raw)).toEqual({ rounds: history.rounds, pending: 0 });
+    expect(localStorage.getItem(ROUND_HISTORY_KEY)).not.toContain("\"prompt\":42");
+    expect(localStorage.getItem(ROUND_HISTORY_KEY)).not.toContain("\"prompt\":null");
   });
 
-  it("drops malformed stored outcomes", () => {
+  it("isolates malformed outcomes without overwriting the recovered source", () => {
     const storedRound = {
       ...result,
       outcomes: [
@@ -79,17 +83,37 @@ describe("roundHistory", () => {
         { card: { id: "bad-outcome", prompt: "Wrong result" }, outcome: "skip" },
       ],
     };
-    localStorage.setItem("tilted.roundHistory.v1", JSON.stringify([storedRound]));
-
-    expect(loadRoundHistory().rounds).toEqual([
+    const raw = JSON.stringify([storedRound], null, 2);
+    localStorage.setItem(ROUND_HISTORY_KEY, raw);
+    const history = loadRoundHistory();
+    expect(history).toMatchObject({ issue: "damaged", original: raw });
+    expect(localStorage.getItem(ROUND_HISTORY_KEY)).toBe(raw);
+    expect(history.rounds).toEqual([
       expect.objectContaining({
         outcomes: [
           { card: { id: "valid", prompt: "Valid prompt" }, outcome: "correct" },
         ],
       }),
     ]);
-    expect(localStorage.getItem("tilted.roundHistory.v1")).not.toContain("bad-card");
-    expect(localStorage.getItem("tilted.roundHistory.v1")).not.toContain("bad-outcome");
+    expect(repairRoundHistory(history, raw)).toEqual({ rounds: history.rounds, pending: 0 });
+    expect(localStorage.getItem(ROUND_HISTORY_KEY)).not.toContain("bad-card");
+    expect(localStorage.getItem(ROUND_HISTORY_KEY)).not.toContain("bad-outcome");
+  });
+  it.each(["answer", "clue", "category", "difficulty"])("salvages a readable prompt when %s is damaged", (field) => {
+    const valid = { id: "recoverable", prompt: "Friction" };
+    const card = { ...valid, [field]: 42, playerName: "Private" };
+    const raw = JSON.stringify([{ ...result, outcomes: [{ outcome: "pass", card }], passedCards: [card] }]);
+    localStorage.setItem(ROUND_HISTORY_KEY, raw);
+    const next = updateRoundHistory(loadRoundHistory(), { ...result, id: "next" });
+
+    expect(next).toMatchObject({ issue: "damaged", original: raw, pending: 1 });
+    expect(next.rounds[1].passedCards).toEqual([valid]);
+    expect(next.rounds[1].outcomes).toEqual([{ card: valid, outcome: "pass" }]);
+    expect(localStorage.getItem(ROUND_HISTORY_KEY)).toBe(raw);
+    const repaired = repairRoundHistory(next, raw);
+    expect(repaired.pending).toBe(0);
+    expect(loadRoundHistory()).toEqual(repaired);
+    expect(localStorage.getItem(ROUND_HISTORY_KEY)).not.toContain("Private");
   });
 });
 

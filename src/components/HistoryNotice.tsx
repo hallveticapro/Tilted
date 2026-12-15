@@ -26,7 +26,7 @@ export function HistoryNotice({ history, onRetry, onRepair }: {
     <>
       <section className="notice notice--warning history-notice" role="alert">
         <div>
-          <p>{partial ? "Some saved rounds are unreadable. We kept the original history in this browser." : messages[history.issue]}</p>
+          <p>{partial ? "Some saved rounds or cards are damaged. We kept the original history in this browser." : messages[history.issue]}</p>
           {history.pending > 0 && <p>
             {history.pending} {history.pending === 1 ? "round is" : "rounds are"} only in this tab. Export before closing it.
           </p>}

@@ -5,40 +5,13 @@ import { getBrowserStorage, readStorageEntry, removeStoredValue, writeStoredValu
 export const ROUND_HISTORY_KEY = "tilted.roundHistory.v1";
 const MAX_HISTORY_ITEMS = 100;
 
-function isStoredCard(value: unknown): value is Card {
-  if (!value || typeof value !== "object") {
-    return false;
-  }
-  const card = value as Partial<Card>;
-  return (
-    typeof card.id === "string" &&
-    typeof card.prompt === "string" &&
-    (card.clue === undefined || typeof card.clue === "string") &&
-    (card.answer === undefined || typeof card.answer === "string") &&
-    (card.category === undefined || typeof card.category === "string") &&
-    (card.difficulty === undefined ||
-      card.difficulty === "easy" ||
-      card.difficulty === "medium" ||
-      card.difficulty === "hard")
-  );
-}
+type StoredRound = Omit<RoundResult, "outcomes" | "correctCards" | "passedCards"> & {
+  outcomes: unknown[];
+  correctCards: unknown[];
+  passedCards: unknown[];
+};
 
-function historyCard({ id, prompt, answer, clue, category, difficulty }: Card): Card {
-  return { id, prompt, answer, clue, category, difficulty };
-}
-
-function isStoredOutcome(value: unknown): value is RoundCardResult {
-  if (!value || typeof value !== "object") {
-    return false;
-  }
-  const result = value as Partial<RoundCardResult>;
-  return (
-    (result.outcome === "correct" || result.outcome === "pass") &&
-    isStoredCard(result.card)
-  );
-}
-
-function isRoundResult(value: unknown): value is RoundResult {
+function isStoredRound(value: unknown): value is StoredRound {
   if (!value || typeof value !== "object") {
     return false;
   }
@@ -56,13 +29,43 @@ function isRoundResult(value: unknown): value is RoundResult {
   );
 }
 
-function anonymousRound(result: RoundResult): RoundResult {
+function anonymousRound(result: StoredRound, onDamage?: () => void): RoundResult {
+  const readCard = (value: unknown): Card | null => {
+    const card = value as Partial<Card> | null;
+    if (typeof card?.id !== "string" || typeof card.prompt !== "string") {
+      onDamage?.();
+      return null;
+    }
+    const { id, prompt, answer, clue, category, difficulty } = card;
+    const clean: Card = {
+      id, prompt,
+      answer: typeof answer === "string" ? answer : undefined,
+      clue: typeof clue === "string" ? clue : undefined,
+      category: typeof category === "string" ? category : undefined,
+      difficulty: difficulty === "easy" || difficulty === "medium" || difficulty === "hard" ? difficulty : undefined,
+    };
+    if (answer !== clean.answer || clue !== clean.clue || category !== clean.category || difficulty !== clean.difficulty) {
+      onDamage?.();
+    }
+    return clean;
+  };
+
+  const outcomes: RoundCardResult[] = [];
+  for (const value of result.outcomes) {
+    const entry = value as Partial<RoundCardResult> | null;
+    if (entry?.outcome !== "correct" && entry?.outcome !== "pass") {
+      onDamage?.();
+      continue;
+    }
+    const card = readCard(entry.card);
+    if (card) outcomes.push({ card, outcome: entry.outcome });
+  }
+
   const { id, completedAt, deckId, deckName, durationSeconds, gameMode } = result;
   return {
-    id, completedAt, deckId, deckName, durationSeconds, gameMode,
-    outcomes: result.outcomes.filter(isStoredOutcome).map(({ card, outcome }) => ({ card: historyCard(card), outcome })),
-    correctCards: result.correctCards.filter(isStoredCard).map(historyCard),
-    passedCards: result.passedCards.filter(isStoredCard).map(historyCard),
+    id, completedAt, deckId, deckName, durationSeconds, gameMode, outcomes,
+    correctCards: result.correctCards.map(readCard).filter((card) => card !== null),
+    passedCards: result.passedCards.map(readCard).filter((card) => card !== null),
   };
 }
 
@@ -87,9 +90,11 @@ export function loadRoundHistory(storage?: Storage): RoundHistory {
   }
   if (!Array.isArray(parsed)) return damaged;
 
-  const readable = parsed.filter(isRoundResult);
-  const rounds = readable.slice(0, MAX_HISTORY_ITEMS).map(anonymousRound);
-  if (readable.length !== parsed.length) return { ...damaged, rounds };
+  const readable = parsed.filter(isStoredRound);
+  let needsRepair = readable.length !== parsed.length;
+  const markDamaged = () => { needsRepair = true; };
+  const rounds = readable.slice(0, MAX_HISTORY_ITEMS).map((round) => anonymousRound(round, markDamaged));
+  if (needsRepair) return { ...damaged, rounds };
   const cleaned = JSON.stringify(rounds);
   if (cleaned !== entry.value && !writeStoredValue(target, ROUND_HISTORY_KEY, cleaned)) {
     return { rounds, pending: 0, issue: "cleanup" };
