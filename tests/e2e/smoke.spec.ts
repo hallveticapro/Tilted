@@ -99,6 +99,37 @@ test("shared deck smoke imports a valid #deck= link and shows invalid shared dec
   await expect(page.getByRole("alert")).toContainText("That shared deck link could not be read.");
 });
 
+test("revealing a long hint brings its first line into view and keeps the card keyboard scrollable", async ({ page }) => {
+  await page.setViewportSize({ width: 568, height: 320 });
+  const deck = {
+    ...customDeck,
+    cards: [{
+      id: "storm",
+      prompt: "A large weather system over the ocean whose heavy rain and high winds can damage homes and change the shape of the shore.",
+      clue: "It has a calm eye. Look for circular cloud patterns on a satellite map. These storms gain strength over warm seas.",
+      answer: "Start with the letter H. Think about an Atlantic tropical cyclone. ".repeat(7).trim(),
+    }],
+  };
+  await page.addInitScript((deck) => localStorage.setItem("tilted.customDecks.v1", JSON.stringify([deck])), deck);
+  await gotoApp(page);
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Quick Round").click();
+  await button(deck.name).click();
+  await button("Tilt Off").click();
+  await button("Start Round").click();
+  await button("Reveal Hint").focus();
+  await page.keyboard.press("Enter");
+  const card = page.getByRole("region", { name: "Current card" });
+  await expect(card).toBeFocused();
+  const topOffset = await card.evaluate((node) => node.querySelector("strong")!.getBoundingClientRect().top - node.getBoundingClientRect().top);
+  expect(topOffset).toBeGreaterThanOrEqual(0);
+  expect(topOffset).toBeLessThan(30);
+  await page.keyboard.press("End");
+  await expect.poll(() => card.evaluate((node) => node.scrollHeight - node.clientHeight - node.scrollTop)).toBeLessThan(2);
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("heading", { name: "Round Complete!" })).toBeVisible();
+});
+
 test("small landscape phones fit long prompts, undo a pass and return to results after canceling replay", async ({ page }) => {
   await page.setViewportSize({ width: 568, height: 320 });
   const deck = {

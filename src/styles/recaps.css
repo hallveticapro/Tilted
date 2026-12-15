@@ -49,7 +49,7 @@
 .team-turn-card { text-align: center; padding: clamp(1.2rem,4vw,2rem); }
 .team-turn-card__badge { display: flex; align-items: center; justify-content: center; gap: .65rem; font-size: .8rem; font-weight: 1000; letter-spacing: .06em; text-transform: uppercase; }
 .team-turn-card__badge .icon { width: 3rem; height: 3rem; padding: .5rem; border: 2px solid var(--ink); border-radius: .75rem; background: var(--sky); transform: rotate(-8deg); }
-.team-turn-card .team-turn-card__handoff { max-width: 32rem; margin: 0 auto; font: 400 clamp(1.8rem,4vw,2.5rem)/1.15 var(--display); }
+.team-turn-card .team-turn-card__handoff { text-wrap: balance; max-width: 32rem; margin: 0 auto; font: 400 clamp(1.8rem,4vw,2.5rem)/1.15 var(--display); }
 .team-turn-card__handoff strong { font-weight: inherit; color: var(--blue); }
 .team-turn-card .team-turn-card__hint { margin: -.35rem 0 .3rem; font-size: .95rem; color: var(--muted); }
 .team-turn-card__standings { margin: .55rem 0 -.4rem; text-align: left; }

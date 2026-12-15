@@ -87,6 +87,7 @@ export function GameScreen({
   const inputLockedRef = useRef(false);
 
   const cardRef = useRef<HTMLElement>(null);
+  const hintRef = useRef<HTMLParagraphElement>(null);
   const resumeRef = useRef<HTMLButtonElement>(null);
   const pauseRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
@@ -222,6 +223,14 @@ export function GameScreen({
     if (cardRef.current) cardRef.current.scrollTop = 0;
   }, [cards, cardIndex, isPaused]);
 
+  useLayoutEffect(() => {
+    if (!showAnswer || !cardRef.current || !hintRef.current) return;
+    const card = cardRef.current;
+    card.focus({ preventScroll: true });
+    const hintTop = hintRef.current.getBoundingClientRect().top - card.getBoundingClientRect().top;
+    card.scrollTop += hintTop - card.clientTop - 8;
+  }, [showAnswer]);
+
   useEffect(() => {
     if (isPaused) resumeRef.current?.focus({ preventScroll: true });
     else if (wasPaused.current) (pauseRef.current ?? menuRef.current)?.focus({ preventScroll: true });
@@ -321,6 +330,8 @@ export function GameScreen({
 
       <section
         ref={cardRef}
+        tabIndex={isPaused ? undefined : 0}
+        aria-label="Current card"
         className={`game-card ${currentCard?.clue ? "game-card--with-clue" : ""}`}
         aria-live="polite"
         aria-atomic="true"
@@ -350,7 +361,7 @@ export function GameScreen({
             {currentCard?.answer && (
               <div className="answer-reveal">
                 {showAnswer ? (
-                  <p>
+                  <p ref={hintRef}>
                     Hint: <strong>{currentCard.answer}</strong>
                   </p>
                 ) : (

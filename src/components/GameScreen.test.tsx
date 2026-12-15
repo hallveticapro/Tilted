@@ -149,6 +149,7 @@ describe("GameScreen", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /reveal hint/i }));
     expect(screen.getByText(/hint:/i)).toHaveTextContent("Force");
+    expect(screen.getByRole("region", { name: "Current card" })).toHaveFocus();
     fireEvent.keyDown(window, { key: "ArrowLeft" });
     expect(screen.getByRole("status")).toHaveTextContent("Pass");
     expect(screen.getByRole("status")).toHaveClass("feedback-flash--pass");
