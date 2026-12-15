@@ -246,6 +246,7 @@ export default function AppScreens({
         motionStatus={motion.status}
         motionAction={motion.lastAction}
         gameMode={gameMode}
+        previousRounds={teamSession?.rounds}
         teamId={teamSession ? getActiveTeam(teamSession).id : undefined}
         teamName={teamSession ? getActiveTeam(teamSession).name : undefined}
         playerName={teamSession ? getActivePlayer(teamSession) : undefined}

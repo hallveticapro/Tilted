@@ -2,7 +2,8 @@ import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { playCue } from "../services/audio";
 import type { Deck, RoundSettings } from "../types";
-import { GameScreen, shuffleCards } from "./GameScreen";
+import { GameScreen } from "./GameScreen";
+import { shuffleCards } from "../services/dealCards";
 
 vi.mock("../services/audio", async (load) => ({
   ...await load<typeof import("../services/audio")>(),

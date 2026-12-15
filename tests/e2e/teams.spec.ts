@@ -48,3 +48,38 @@ test("team handoff, exit protection, turn review, and a scoreless rematch with t
   await click("Set Up Round");
   await expect(page.getByText("Friday Review", { exact: true })).toBeVisible();
 });
+
+test("both teams see fresh cards after a turn ends at the pass limit", async ({ page }) => {
+  await page.addInitScript(() => {
+    Math.random = () => 0.99;
+    localStorage.setItem("tilted.customDecks.v1", JSON.stringify([{
+      id: "space", name: "Night Sky",
+      cards: ["Mars", "Venus", "Saturn", "Neptune", "Jupiter", "Mercury"].map((prompt) => ({ id: prompt, prompt })),
+    }]));
+  });
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto("/");
+  const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
+  await click("Team Game");
+  await page.getByLabel("Total rounds").selectOption("2");
+  await click("Choose a Deck");
+  await click("Night Sky");
+  const played: string[] = [];
+  for (let turn = 0; turn < 2; turn++) {
+    if (turn) await click("Next Team");
+    await click("Set Up Round");
+    if (!turn) {
+      await click("Tilt Off");
+      await click("Advanced Settings");
+      await page.getByLabel("Optional Pass Limit").selectOption("3");
+    }
+    await click("Start Round");
+    for (let pass = 0; pass < 3; pass++) {
+      await expect(page.getByRole("button", { name: "Pass", exact: true })).toBeEnabled();
+      played.push(await page.getByRole("heading", { level: 1 }).innerText());
+      await click("Pass");
+    }
+  }
+  await expect(page.getByRole("heading", { name: "Game Complete!" })).toBeVisible();
+  expect(new Set(played).size).toBe(6);
+});

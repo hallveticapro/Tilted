@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTimer } from "../hooks/useTimer";
+import { dealCards } from "../services/dealCards";
 import { getRoundCards } from "../services/roundSettings";
 import { playCue, pulseForOutcome, startMusic } from "../services/audio";
 import type {
@@ -26,21 +27,13 @@ interface GameScreenProps {
   onToggleSound?: () => void;
   notice?: string | null;
   gameMode?: GameMode;
+  previousRounds?: readonly RoundResult[];
   teamId?: string;
   teamName?: string;
   playerName?: string;
 }
 
 const FEEDBACK_DURATION_MS = 500;
-
-export function shuffleCards<T>(items: T[]): T[] {
-  const result = [...items];
-  for (let index = result.length - 1; index > 0; index -= 1) {
-    const swapIndex = Math.floor(Math.random() * (index + 1));
-    [result[index], result[swapIndex]] = [result[swapIndex], result[index]];
-  }
-  return result;
-}
 
 export function buildRoundResult(
   deck: Deck,
@@ -74,12 +67,13 @@ export function GameScreen({
   onToggleSound,
   notice,
   gameMode = "quick",
+  previousRounds,
   teamId,
   teamName,
   playerName,
 }: GameScreenProps) {
   const eligibleCards = useMemo(() => getRoundCards(deck, settings), [deck, settings]);
-  const [cards, setCards] = useState(() => shuffleCards(eligibleCards));
+  const [cards, setCards] = useState(() => dealCards(eligibleCards, deck.id, previousRounds));
   const [cardIndex, setCardIndex] = useState(0);
   const [score, setScore] = useState(0);
   const [passCount, setPassCount] = useState(0);
@@ -183,12 +177,7 @@ export function GameScreen({
 
       if (roundFinished) return;
       if (deckFinished) {
-        const next = shuffleCards(eligibleCards);
-        if (next.length > 1 && next[0].id === card.id) {
-          const swap = 1 + Math.floor(Math.random() * (next.length - 1));
-          [next[0], next[swap]] = [next[swap], next[0]];
-        }
-        setCards(next);
+        setCards(dealCards(eligibleCards, deck.id, previousRounds, card.id));
         setCardIndex(0);
       } else {
         setCardIndex((current) => current + 1);
@@ -198,6 +187,8 @@ export function GameScreen({
       cardIndex,
       cards,
       eligibleCards,
+      deck.id,
+      previousRounds,
       finishRound,
       canScore,
       passCount,
