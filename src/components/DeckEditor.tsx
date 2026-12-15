@@ -24,8 +24,11 @@ export function DeckEditor({ customDecks, onDecksChange, onBack, initialDeckId, 
   const pendingDeckDelete = workshop.deckPendingDelete;
   const [confirmation, setConfirmation] = useState<"reload" | "discard" | "backup" | null>(null);
 
+  const saved = !workshop.storageReadable ? "Storage unavailable"
+    : workshop.original !== null ? "Check your recovery options"
+    : workshop.workingDecks.length === 0 ? "Your decks stay in this browser" : "Saved in this browser";
   const statusLabel = {
-    saved: workshop.storageReadable ? "Saved in this browser" : "Storage unavailable",
+    saved,
     pending: "Saving your changes…",
     error: "Changes are waiting to be saved",
     conflict: "Newer changes in another tab",
@@ -43,7 +46,7 @@ export function DeckEditor({ customDecks, onDecksChange, onBack, initialDeckId, 
     >
       <div className="workshop-save">
         <p className={`workshop-save__state workshop-save__state--${workshop.saveStatus}`} role="status">
-          <Icon name={workshop.saveStatus === "saved" && workshop.storageReadable ? "check" : "cards"} />
+          <Icon name={workshop.saveStatus === "saved" && workshop.storageReadable && workshop.original === null ? "check" : "cards"} />
           {statusLabel}
         </p>
         {workshop.saveStatus === "pending" && <button className="button button--small button--secondary" type="button" onClick={workshop.flushDecks}>Save Now</button>}
@@ -67,7 +70,7 @@ export function DeckEditor({ customDecks, onDecksChange, onBack, initialDeckId, 
       </section>}
       <RecoveryNotice backup={workshop.backup} original={workshop.original}
         onDiscardRecovery={() => setConfirmation("backup")} />
-      <section className="editor-layout">
+      <section className={`editor-layout${workshop.selectedDeck ? "" : " editor-layout--empty"}`}>
         <DeckSidebar
           allCategories={workshop.allCategories}
           workingDecks={workshop.workingDecks}
@@ -84,7 +87,7 @@ export function DeckEditor({ customDecks, onDecksChange, onBack, initialDeckId, 
         />
 
         <section className="editor-main">
-          {workshop.selectedDeck ? (
+          {workshop.selectedDeck && (
             <>
               <DeckDetailsPanel
                 focus={workshop.focus}
@@ -118,10 +121,6 @@ export function DeckEditor({ customDecks, onDecksChange, onBack, initialDeckId, 
                 onUpdateCard={workshop.updateCard}
               />
             </>
-          ) : (
-            <section className="panel empty-state">
-              Create a custom deck or copy a built-in deck to begin editing.
-            </section>
           )}
           <ImportPanels
             csvImport={workshop.csvImport}

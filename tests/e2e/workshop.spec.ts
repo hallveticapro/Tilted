@@ -69,3 +69,29 @@ test("a full browser keeps unsaved edits available for export and allows an expl
   await page.getByRole("alertdialog").getByRole("button", { name: "Discard Draft" }).click();
   await expect(page.getByRole("button", { name: "Quick Round" })).toBeVisible();
 });
+
+for (const width of [320, 1280]) {
+  test(`the workshop category fits completely at ${width}px`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/");
+    await page.getByRole("button", { name: "Create/Edit Decks" }).click();
+    await page.getByRole("button", { name: "New", exact: true }).click();
+    await page.getByText("Copy a Starter").click();
+    const category = page.getByRole("combobox", { name: "Starter category" });
+    await category.selectOption({ label: "Animals" });
+    await expect(page.getByRole("button", { name: /Common Animals/ }).first()).toBeVisible();
+    const { inset, gap } = await category.evaluate(async (node) => {
+      await document.fonts.ready;
+      const select = node as HTMLSelectElement;
+      const style = getComputedStyle(select);
+      const ctx = document.createElement("canvas").getContext("2d")!;
+      ctx.font = [style.fontStyle, style.fontWeight, style.fontSize, style.fontFamily].join(" ");
+      const widest = Math.max(...Array.from(select.options, (option) => ctx.measureText(option.label).width));
+      const inset = Number(style.backgroundPositionX.match(/([\d.]+)px/)?.[1]);
+      const gap = select.clientWidth - inset - parseFloat(style.backgroundSize) - parseFloat(style.paddingLeft) - widest;
+      return { inset, gap };
+    });
+    expect(inset).toBeGreaterThanOrEqual(12);
+    expect(gap).toBeGreaterThanOrEqual(12);
+  });
+}

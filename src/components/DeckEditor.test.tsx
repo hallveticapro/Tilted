@@ -17,15 +17,14 @@ describe("DeckEditor", () => {
       <DeckEditor customDecks={[]} onDecksChange={vi.fn()} onBack={vi.fn()} />,
     );
 
-    const categoryNav = screen.getByRole("navigation", {
-      name: "Starter Deck Categories",
-    });
+    const category = screen.getByRole("combobox", { name: "Starter category" });
+    expect(category).toHaveValue("Education");
     const starterDecks = screen.getByRole("region", { name: "Starter Decks" });
 
     expect(within(starterDecks).getByRole("button", { name: /4th Grade Math Review/ })).toBeVisible();
     expect(within(starterDecks).queryByRole("button", { name: /Common Animals/ })).not.toBeInTheDocument();
 
-    fireEvent.click(within(categoryNav).getByRole("button", { name: "Animals" }));
+    fireEvent.change(category, { target: { value: "Animals" } });
 
     expect(within(starterDecks).getByRole("button", { name: /Common Animals/ })).toBeVisible();
     expect(within(starterDecks).queryByRole("button", { name: /4th Grade Math Review/ })).not.toBeInTheDocument();

@@ -1,7 +1,6 @@
 import { useEffect, useState } from "react";
 import type { Deck } from "../../types";
 import { BackupFile } from "./BackupFile";
-import { CategoryScroller } from "../CategoryScroller";
 
 interface DeckSidebarProps {
   allCategories: string;
@@ -66,13 +65,12 @@ export function DeckSidebar({
       <details className="editor-starters" open={startersOpen} onToggle={(event) => setStartersOpen(event.currentTarget.open)}>
       <summary>Copy a Starter</summary>
       {startersOpen && <>
-      <CategoryScroller
-        ariaLabel="Starter Deck Categories"
-        categories={[allCategories, ...seedCategories]}
-        selectedCategory={seedCategory}
-        onSelect={onSelectSeedCategory}
-        compact
-      />
+      <label>
+        <span className="field-label">Starter category</span>
+        <select value={seedCategory} onChange={(event) => onSelectSeedCategory(event.target.value)}>
+          {[allCategories, ...seedCategories].map((category) => <option key={category}>{category}</option>)}
+        </select>
+      </label>
       <section className="starter-decks" aria-label="Starter Decks">
         <p className="muted starter-decks__count">
           {visibleSeedDecks.length} {visibleSeedDecks.length === 1 ? "deck" : "decks"}

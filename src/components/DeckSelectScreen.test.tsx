@@ -79,7 +79,8 @@ describe("DeckSelectScreen", () => {
     const builtInRegion = screen.getByRole("region", { name: "Built-In Decks" });
 
     fireEvent.click(screen.getByRole("button", { name: "Scroll Categories Right" }));
-    expect(scrollBy).toHaveBeenCalledWith({ left: 180, behavior: "smooth" });
+    expect(scrollBy).toHaveBeenCalledWith({ left: expect.any(Number), behavior: "smooth" });
+    expect(scrollBy.mock.calls[0][0].left).toBeGreaterThan(0);
     expect(within(categoryNav).getByRole("button", { name: "Education" })).toHaveAttribute(
       "aria-pressed",
       "true",

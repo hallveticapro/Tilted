@@ -1,4 +1,5 @@
-.editor-layout { display: grid; grid-template-columns: minmax(0, 16.5rem) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+.editor-layout { display: grid; grid-template-columns: minmax(0, 18.5rem) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+.editor-layout--empty { grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); }
 .editor-layout > *, .editor-main > *, .card-editor > *, .workshop-imports > * { min-width: 0; }
 .editor-main { display: grid; grid-template-columns: minmax(0, 1fr); gap: 1.5rem; }
 .editor-sidebar { display: grid; grid-template-columns: minmax(0, 1fr); gap: .8rem; }
@@ -12,7 +13,7 @@
 .editor-starters { border-top: 2px solid #ded9cb; padding-top: .85rem; }
 .editor-starters > summary { font-weight: 950; cursor: pointer; padding: .5rem 0; }
 .editor-starters[open] > summary { margin-bottom: .65rem; }
-.editor-starters .category-bar { margin-bottom: .5rem; }
+.editor-starters select { margin-bottom: .55rem; }
 .starter-decks { display: grid; gap: .4rem; max-height: 26rem; overflow-y: auto; overscroll-behavior: contain; padding: .25rem; }
 .starter-decks__count { font-size: .85rem; padding: .2rem; }
 .workshop-save { display: flex; gap: .8rem; align-items: center; flex-wrap: wrap; margin-bottom: 1.2rem; }
@@ -22,6 +23,8 @@
 .workshop-save__state--conflict .icon, .workshop-save__state--error .icon { color: var(--red); }
 .workshop-error { margin-bottom: 1.2rem; }
 .workshop-error p { margin-bottom: .7rem; }
+.workshop-error .button-row, .recovery-notice .button-row { justify-content: flex-start; }
+.workshop-error .button-row .button { flex: 1 0 auto; }
 .workshop-details .button-row { justify-content: flex-start; }
 .workshop-details__fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
 .workshop-details__description { grid-column: 1 / -1; }
