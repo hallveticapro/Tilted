@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { ConfirmDialog } from "./components/ConfirmDialog";
-import { HomeScreen } from "./components/HomeScreen";
+import { GameDownload, HomeScreen } from "./components/HomeScreen";
 import { PwaBanner } from "./components/PwaBanner";
 import { SharedDeckNotice } from "./components/SharedDeckNotice";
 import { getIsPortrait, useLandscapeOrientation } from "./hooks/useLandscapeOrientation";
@@ -43,14 +43,7 @@ import {
 import type { Deck, RoundResult, RoundSettings, TeamSession } from "./types";
 
 function LoadFailure({ onGoToScreen }: { onGoToScreen: (screen: NavigationScreen) => void }) {
-  return (
-    <main className="screen screen--compact stack">
-      <h1>Tilted couldn’t load the game</h1>
-      <p>Connect to the internet and reload to finish downloading the game files.</p>
-      <button type="button" className="button button--primary" onClick={() => window.location.reload()}>Reload Tilted</button>
-      <button type="button" className="button" onClick={() => onGoToScreen("home")}>Home</button>
-    </main>
-  );
+  return <GameDownload failed onBack={() => onGoToScreen("home")} />;
 }
 
 function App() {
@@ -447,14 +440,7 @@ function App() {
     );
   }
 
-  if (!AppScreens) {
-    return (
-      <main className="screen screen--compact stack">
-        <p role="status">Loading the game…</p>
-        <button type="button" className="button" onClick={returnHome}>Back to menu</button>
-      </main>
-    );
-  }
+  if (!AppScreens) return <GameDownload onBack={returnHome} />;
 
   return (
     <AppScreens

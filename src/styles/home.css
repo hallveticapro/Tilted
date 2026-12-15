@@ -207,3 +207,25 @@
   .mode-button small { font-size: .76rem; }
   .mode-button > .icon { width: .8em; }
 }
+
+.home--download { padding-block: max(1rem, env(safe-area-inset-top)) max(1.25rem, env(safe-area-inset-bottom)); }
+.home--download .home__art { padding-top: 0; }
+.home__download { width: 100%; text-align: center; text-wrap: balance; }
+.home__download > * { margin: 0; }
+.home__loading {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: .65rem;
+  font: 400 clamp(1.25rem, 3.2vw, 2.1rem)/1.15 var(--display);
+}
+.home__loading .icon { color: var(--blue); animation: dealing .8s .25s ease-in-out infinite alternate; }
+@keyframes dealing {
+  from { transform: rotate(-8deg); }
+  to { transform: translateY(-.16em) rotate(10deg); }
+}
+@media (max-height: 360px), (max-width: 360px) {
+  .home__download { gap: .65rem; padding: .95rem; }
+  .home__download h2 { font-size: 1.45rem; }
+  .home__download > p:not(.home__loading) { font-size: .94rem; }
+}
