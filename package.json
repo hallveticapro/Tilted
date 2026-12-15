@@ -7,6 +7,7 @@
     "dev": "vite",
     "preview": "vite preview",
     "build": "tsc -b && vite build && node scripts/stamp-service-worker.mjs",
+    "render:brand": "node scripts/render-brand.mjs",
     "typecheck": "tsc -b --pretty false",
     "lint": "eslint .",
     "test": "vitest run",

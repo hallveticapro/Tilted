@@ -55,6 +55,31 @@ for (const asset of assets) accessSync(join(root, "dist", asset), constants.R_OK
 for (const href of ["favicon.svg", "favicon.ico", "favicon-96x96.png", "apple-touch-icon.png"]) {
   assertIncludes(index, `href="./${href}"`, "dist/index.html");
 }
+function assertPng(file, width, height = width) {
+  const png = readFileSync(join(root, "dist", file));
+  if (png.toString("hex", 0, 8) !== "89504e470d0a1a0a" ||
+      png.readUInt32BE(16) !== width || png.readUInt32BE(20) !== height) {
+    throw new Error(`${file} must be a ${width}×${height} PNG.`);
+  }
+}
+
+assertPng("favicon-96x96.png", 96);
+assertPng("apple-touch-icon.png", 180);
+assertPng("assets/tilted-cover.png", 1200, 628);
+const manifest = JSON.parse(read("dist/site.webmanifest"));
+for (const size of [192, 512]) {
+  const icon = manifest.icons.find((item) => item.sizes === `${size}x${size}` && item.purpose.includes("maskable"));
+  if (!icon || !assets.includes(icon.src.replace(/^\.\//, ""))) {
+    throw new Error(`A maskable ${size}px icon must be available offline.`);
+  }
+  assertPng(icon.src, size);
+}
+const ico = readFileSync(join(root, "dist/favicon.ico"));
+const sizes = Array.from({ length: ico.readUInt16LE(4) }, (_, i) => ico[6 + 16 * i]);
+if (ico.readUInt16LE(2) !== 1 || ![16, 32, 48].every((size) => sizes.includes(size))) {
+  throw new Error("favicon.ico must include 16px, 32px and 48px icons.");
+}
+
 assertIncludes(serviceWorker, 'type === "SKIP_WAITING"', "dist/sw.js");
 assertIncludes(index, 'property="og:image"', "dist/index.html");
 assertIncludes(index, 'name="twitter:card"', "dist/index.html");
