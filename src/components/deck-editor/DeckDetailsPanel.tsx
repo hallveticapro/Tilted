@@ -1,7 +1,10 @@
+import { useEffect, useId, useRef } from "react";
+import type { WorkshopFocus } from "./useDeckWorkshop";
 import type { Deck } from "../../types";
 
 interface DeckDetailsPanelProps {
   selectedDeck: Deck;
+  focus: WorkshopFocus | null;
   shareMessage: string | null;
   onDeleteDeck: (deck: Deck) => void;
   onExportCsv: () => void;
@@ -12,6 +15,7 @@ interface DeckDetailsPanelProps {
 
 export function DeckDetailsPanel({
   selectedDeck,
+  focus,
   shareMessage,
   onDeleteDeck,
   onExportCsv,
@@ -19,6 +23,12 @@ export function DeckDetailsPanel({
   onShareDeck,
   onUpdateDeck,
 }: DeckDetailsPanelProps) {
+  const name = useRef<HTMLInputElement>(null);
+  const errorId = useId();
+  const missingName = !selectedDeck.name.trim();
+  useEffect(() => {
+    if (focus && "deckName" in focus) name.current?.focus();
+  }, [focus]);
   return (
     <section className="panel stack workshop-details">
       <div className="workshop-details__fields">
@@ -26,9 +36,11 @@ export function DeckDetailsPanel({
         <span className="field-label">Deck Name</span>
         <input
           maxLength={100}
+          ref={name} aria-label="Deck Name" required aria-invalid={missingName} aria-describedby={missingName ? errorId : undefined}
           value={selectedDeck.name}
           onChange={(event) => onUpdateDeck({ name: event.target.value }, true)}
         />
+        {missingName && <small className="workshop-field-error" id={errorId}>Name this deck to save it.</small>}
       </label>
       <label>
         <span className="field-label">Optional Category</span>

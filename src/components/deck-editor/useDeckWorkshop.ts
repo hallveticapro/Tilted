@@ -21,7 +21,9 @@ import type { Card, Deck } from "../../types";
 import { createId } from "../../utils/id";
 
 const ALL_CATEGORIES = "All";
-const CARD_PAGE_SIZE = 30;
+export const CARD_PAGE_SIZE = 30;
+
+export type WorkshopFocus = { cardId: string } | { deckName: true };
 
 export interface DeletedCardBatch {
   deckId: string;
@@ -55,7 +57,7 @@ export function useDeckWorkshop({ customDecks, onDecksChange, onBack, initialDec
   const selectedDeckIdRef = useRef(selectedDeckId);
   const [backup, setBackup] = useState(storage.backup);
   const [saveStatus, setSaveStatus] = useState<"saved" | "pending" | "error" | "conflict">("saved");
-  const [focusCardId, setFocusCardId] = useState<string | null>(null);
+  const [focus, setFocus] = useState<WorkshopFocus | null>(null);
   const [lineImport, setLineImport] = useState("");
   const [jsonImport, setJsonImport] = useState("");
   const [csvImport, setCsvImport] = useState("");
@@ -196,11 +198,27 @@ export function useDeckWorkshop({ customDecks, onDecksChange, onBack, initialDec
     selectedDeckIdRef.current = deckId;
     setSelectedDeckId(deckId);
     setShareMessage(null);
-    setFocusCardId(null);
+    setFocus(null);
     setDeletedCards(null);
     setSelectedCardIds([]);
     setCardPage(0);
   };
+
+  const jumpToCard = (index: number, deck = selectedDeck) => {
+    if (!deck?.cards[index]) return;
+    setCardPage(Math.floor(index / CARD_PAGE_SIZE));
+    setFocus({ cardId: deck.cards[index].id });
+  };
+
+  const invalidDeck = saveStatus === "error"
+    ? workingDecks.find((deck) => !deck.name.trim() || deck.cards.some((card) => !card.prompt.trim()))
+    : undefined;
+
+  const showInvalidField = invalidDeck && (() => {
+    if (invalidDeck.id !== selectedDeckId) selectDeck(invalidDeck.id);
+    if (!invalidDeck.name.trim()) setFocus({ deckName: true });
+    else jumpToCard(invalidDeck.cards.findIndex((card) => !card.prompt.trim()), invalidDeck);
+  });
 
   const reloadSavedDecks = () => {
     clearPersistTimeout();
@@ -271,7 +289,7 @@ export function useDeckWorkshop({ customDecks, onDecksChange, onBack, initialDec
     [cards[index], cards[nextIndex]] = [cards[nextIndex], cards[index]];
     updateSelectedDeck({ cards });
     setCardPage(Math.floor(nextIndex / CARD_PAGE_SIZE));
-    setFocusCardId(cardId);
+    setFocus({ cardId });
   }, [updateSelectedDeck]);
 
   const toggleSelectedCard = useCallback((cardId: string) =>
@@ -345,7 +363,7 @@ export function useDeckWorkshop({ customDecks, onDecksChange, onBack, initialDec
       });
     commitDecks(workingDecks.map((deck) => (deck.id === sourceDeck.id ? { ...deck, cards } : deck)));
     setCardPage(Math.floor(deletedCards.cards[0].index / CARD_PAGE_SIZE));
-    setFocusCardId(deletedCards.cards[0].card.id);
+    setFocus({ cardId: deletedCards.cards[0].card.id });
     setDeletedCards(null);
   };
 
@@ -358,7 +376,7 @@ export function useDeckWorkshop({ customDecks, onDecksChange, onBack, initialDec
     const card = { id: createId("card"), prompt: "New card" };
     updateSelectedDeck({ cards: [...selectedDeck.cards, card] });
     setCardPage(Math.floor(selectedDeck.cards.length / CARD_PAGE_SIZE));
-    setFocusCardId(card.id);
+    setFocus({ cardId: card.id });
   };
 
   const appendUniqueCards = (cards: Card[]) => {
@@ -555,7 +573,9 @@ export function useDeckWorkshop({ customDecks, onDecksChange, onBack, initialDec
     exportLibrary,
     exportDraft,
     flushDecks,
-    focusCardId,
+    focus,
+    jumpToCard,
+    showInvalidField,
     playDeck,
     saveStatus,
     reloadSavedDecks,

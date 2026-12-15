@@ -29,6 +29,13 @@ test("a large exported deck opens as a new copy without replacing existing work"
   await expect(page.getByLabel("Deck Name", { exact: true })).toHaveValue("Science Copy");
   await expect(page.getByText("Page 1 of 17")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  const find = page.getByRole("searchbox", { name: "Find a card" });
+  await find.fill("question 500");
+  await find.press("Enter");
+  const lastPrompt = page.getByRole("textbox", { name: "Prompt", exact: true }).last();
+  await expect(lastPrompt).toBeFocused();
+  await expect(lastPrompt).toHaveValue("Question 500");
+  await expect(page.getByText("Page 17 of 17")).toBeVisible();
   await page.reload();
   await page.getByRole("button", { name: "Create/Edit Decks" }).click();
   const decks = await page.evaluate((key) => JSON.parse(localStorage.getItem(key) ?? "[]"), libraryKey);

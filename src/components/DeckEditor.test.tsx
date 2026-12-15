@@ -270,6 +270,47 @@ describe("DeckEditor paging and imports", () => {
     expect(onDecksChange.mock.lastCall?.[0][0].cards[0].clue).toBe("Changed clue");
   });
 
+  it("jumps directly to a matching hint on page 17 without filtering or changing the deck", () => {
+    const deck = largeDeck(500);
+    deck.cards[499].answer = "Crème brûlée";
+    const onChange = vi.fn();
+    render(<DeckEditor customDecks={[deck]} onDecksChange={onChange} onBack={vi.fn()} />);
+    const search = screen.getByRole("searchbox", { name: "Find a card" });
+    fireEvent.change(search, { target: { value: "creme-brulee" } });
+    fireEvent.click(screen.getByRole("button", { name: "Card 500 Prompt 500" }));
+    expect(screen.getByDisplayValue("Prompt 500")).toHaveFocus();
+    expect(screen.getByDisplayValue("Prompt 499")).toBeVisible();
+    expect(screen.getByText("Page 17 of 17")).toBeVisible();
+    expect(search).toHaveValue("");
+    fireEvent.change(search, { target: { value: "creme" } });
+    search.focus();
+    fireEvent.keyDown(search, { key: "Enter" });
+    expect(screen.getByDisplayValue("Prompt 500")).toHaveFocus();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it("returns to the original missing field across deck and page changes", () => {
+    const onBack = vi.fn();
+    const original = largeDeck(500);
+    const other = { ...largeDeck(1), id: "other", name: "Geography" };
+    render(<DeckEditor customDecks={[original, other]} onDecksChange={vi.fn()} onBack={onBack} />);
+    const search = screen.getByRole("searchbox", { name: "Find a card" });
+    fireEvent.change(search, { target: { value: "Prompt 500" } });
+    fireEvent.keyDown(search, { key: "Enter" });
+    fireEvent.change(screen.getByDisplayValue("Prompt 500"), { target: { value: " " } });
+    fireEvent.click(screen.getByRole("button", { name: /Geography/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(onBack).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Go to missing field" }));
+    const blank = screen.getByRole("textbox", { name: "Prompt", description: "Enter a prompt to save this card." });
+    expect(blank).toHaveFocus();
+    expect(blank).toHaveAccessibleDescription("Enter a prompt to save this card.");
+    expect(screen.getByText("Page 17 of 17")).toBeVisible();
+    fireEvent.change(blank, { target: { value: "Fixed" } });
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(onBack).toHaveBeenCalledOnce();
+  });
+
   it("shows and focuses an added card on its new page", () => {
     render(<DeckEditor customDecks={[largeDeck(30)]} onDecksChange={vi.fn()} onBack={vi.fn()} />);
     fireEvent.click(screen.getByRole("button", { name: "Add Card" }));
@@ -300,6 +341,18 @@ describe("DeckEditor paging and imports", () => {
     expect(screen.getByText("Page 2 of 2")).toBeVisible();
     expect(screen.getByDisplayValue("Prompt 30")).toHaveFocus();
     expect(onDecksChange.mock.lastCall?.[0][0].cards.slice(-2).map((card: { prompt: string }) => card.prompt)).toEqual(["Prompt 31", "Prompt 30"]);
+  });
+
+  it("rejects an oversized paste instead of importing its truncated beginning", () => {
+    render(<DeckEditor customDecks={[largeDeck(1)]} onDecksChange={vi.fn()} onBack={vi.fn()} />);
+    fireEvent.click(screen.getByText("Paste Cards"));
+    const area = screen.getByLabelText("Prompts, one per line");
+    fireEvent.change(area, { target: { value: "Existing text" } });
+    expect(fireEvent.paste(area, { clipboardData: { getData: () => "x".repeat(500_000) } })).toBe(false);
+    expect(area).toHaveValue("Existing text");
+    expect(screen.getByRole("alert")).toHaveTextContent("Nothing pasted");
+    fireEvent.change(area, { target: { value: "Shorter" } });
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("preserves a pasted list when it would exceed the deck limit", () => {

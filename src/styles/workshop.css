@@ -86,3 +86,25 @@
   .card-pagination .button { flex: 1; }
   .workshop-save .button { flex: 1 0 auto; white-space: nowrap; }
 }
+.workshop-field-error { display: block; color: var(--red); margin-top: .35rem; }
+.editor-main input[aria-invalid="true"] { border-color: var(--red); }
+.workshop-error > .button { margin-bottom: .85rem; }
+.card-finder { display: grid; gap: .4rem; }
+.card-finder label { position: relative; }
+.card-finder label .icon { position: absolute; left: .86rem; top: 50%; transform: translateY(-50%); }
+.card-finder input { padding-inline-start: 2.8rem; }
+.card-finder p { font-size: .88rem; }
+.card-finder__match {
+  display: flex;
+  gap: .85rem;
+  align-items: center;
+  text-align: left;
+  padding: .5rem .75rem;
+  min-height: 2.75rem;
+  border: 1.5px solid var(--line);
+  background: var(--white);
+  border-radius: .7rem;
+}
+.card-finder__match:hover { background: var(--sky); }
+.card-finder__match > strong { white-space: nowrap; color: var(--blue); font-size: .9rem; }
+.card-finder__match > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-right: auto; }

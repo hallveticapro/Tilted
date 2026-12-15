@@ -1,4 +1,5 @@
 import { useId, useMemo, useRef, useState } from "react";
+import { searchText } from "../utils/searchText";
 import type { Deck } from "../types";
 import { CategoryScroller } from "./CategoryScroller";
 import { DeckArt } from "./DeckArt";
@@ -67,10 +68,6 @@ function DeckCard({
       </button>
     </article>
   );
-}
-
-function searchText(text: string) {
-  return text.normalize("NFD").replace(/\p{Mark}/gu, "").toLowerCase().replace(/[-\s]+/g, "");
 }
 
 export function DeckSelectScreen({

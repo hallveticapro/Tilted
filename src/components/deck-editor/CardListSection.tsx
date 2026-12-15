@@ -1,13 +1,15 @@
 import { memo, useEffect, useId, useRef, useState, type Dispatch, type SetStateAction } from "react";
 import { MAX_CARDS_PER_DECK } from "../../services/deckStorage";
 import type { Card, Deck, Difficulty } from "../../types";
-import type { DeletedCardBatch } from "./useDeckWorkshop";
+import { CARD_PAGE_SIZE, type DeletedCardBatch, type WorkshopFocus } from "./useDeckWorkshop";
+import { CardFinder } from "./CardFinder";
 
 interface CardListSectionProps {
   bulkCategory: string;
   cardPage: number;
   deletedCards: DeletedCardBatch | null;
-  focusCardId: string | null;
+  focus: WorkshopFocus | null;
+  onJump: (index: number) => void;
   pageCount: number;
   selectedCardIds: string[];
   selectedDeck: Deck;
@@ -29,7 +31,7 @@ interface CardEditorRowProps {
   position: number;
   totalCards: number;
   selected: boolean;
-  shouldFocus: boolean;
+  focus: WorkshopFocus | null;
   onToggleSelectedCard: CardListSectionProps["onToggleSelectedCard"];
   onUpdateCard: CardListSectionProps["onUpdateCard"];
   onDeleteCard: CardListSectionProps["onDeleteCard"];
@@ -37,18 +39,18 @@ interface CardEditorRowProps {
 }
 
 const CardEditorRow = memo(function CardEditorRow({
-  card, position, totalCards, selected, shouldFocus, onToggleSelectedCard,
+  card, position, totalCards, selected, focus, onToggleSelectedCard,
   onUpdateCard, onDeleteCard, onMoveCard,
 }: CardEditorRowProps) {
   const promptRef = useRef<HTMLInputElement>(null);
   const fieldId = useId();
   const [detailsOpen, setDetailsOpen] = useState(false);
   useEffect(() => {
-    if (shouldFocus) {
+    if (focus) {
       promptRef.current?.focus();
       promptRef.current?.select();
     }
-  }, [shouldFocus]);
+  }, [focus]);
   return (
     <article className="card-editor panel">
       <div className="card-editor__heading">
@@ -70,8 +72,10 @@ const CardEditorRow = memo(function CardEditorRow({
       </div>
       <label className="card-editor__prompt">
         <span className="field-label">Prompt</span>
-        <input ref={promptRef} value={card.prompt} maxLength={240}
+        <input ref={promptRef} aria-label="Prompt" value={card.prompt} maxLength={240} required
+          aria-invalid={!card.prompt.trim()} aria-describedby={!card.prompt.trim() ? `${fieldId}-error` : undefined}
           onChange={(event) => onUpdateCard(card.id, { prompt: event.target.value })} />
+        {!card.prompt.trim() && <small id={`${fieldId}-error`} className="workshop-field-error">Enter a prompt to save this card.</small>}
       </label>
       <details className="card-editor__details" onToggle={(event) => setDetailsOpen(event.currentTarget.open)}>
         <summary>Clue, hint & category{(card.clue || card.answer || card.category || card.difficulty) && <span className="card-editor__configured">Added</span>}</summary>
@@ -112,11 +116,11 @@ const CardEditorRow = memo(function CardEditorRow({
 });
 
 export function CardListSection({
-  bulkCategory, cardPage, deletedCards, focusCardId, pageCount, selectedCardIds, selectedDeck,
+  bulkCategory, cardPage, deletedCards, focus, onJump, pageCount, selectedCardIds, selectedDeck,
   visibleCards, onAddCard, onBulkAssignCategory, onBulkDelete, onDeleteCard, onMoveCard,
   onSetBulkCategory, onSetCardPage, onToggleSelectedCard, onUndoDeleteCard, onUpdateCard,
 }: CardListSectionProps) {
-  const firstPosition = cardPage * 30 + 1;
+  const firstPosition = cardPage * CARD_PAGE_SIZE + 1;
   return (
     <section className="stack workshop-cards" aria-label="Deck cards">
       <div className="section-heading">
@@ -143,6 +147,7 @@ export function CardListSection({
           <button className="button button--small button--danger" type="button" onClick={onBulkDelete}>Delete Selected</button>
         </div>
       )}
+      {pageCount > 1 && <CardFinder key={selectedDeck.id} cards={selectedDeck.cards} onJump={onJump} />}
       {pageCount > 1 && (
         <nav className="card-pagination" aria-label="Card pages">
           <button className="button button--small button--ghost" type="button" disabled={cardPage === 0}
@@ -155,7 +160,7 @@ export function CardListSection({
       {visibleCards.map((card, index) => (
         <CardEditorRow key={card.id} card={card} position={firstPosition + index}
           totalCards={selectedDeck.cards.length} selected={selectedCardIds.includes(card.id)}
-          shouldFocus={focusCardId === card.id} onToggleSelectedCard={onToggleSelectedCard}
+          focus={focus && "cardId" in focus && focus.cardId === card.id ? focus : null} onToggleSelectedCard={onToggleSelectedCard}
           onUpdateCard={onUpdateCard} onDeleteCard={onDeleteCard} onMoveCard={onMoveCard} />
       ))}
     </section>

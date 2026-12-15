@@ -51,6 +51,8 @@ export function DeckEditor({ customDecks, onDecksChange, onBack, initialDeckId, 
       </div>
       {workshop.error && <section className="notice notice--warning workshop-error" role="alert">
         <p>{workshop.error}</p>
+        {workshop.showInvalidField && <button type="button" className="button button--small button--primary"
+          onClick={workshop.showInvalidField}>Go to missing field</button>}
         {(workshop.saveStatus === "error" || workshop.saveStatus === "conflict") && <>
           <p>{workshop.saveStatus === "conflict"
             ? "Your draft is still here. Export it before loading the latest saved decks."
@@ -85,6 +87,7 @@ export function DeckEditor({ customDecks, onDecksChange, onBack, initialDeckId, 
           {workshop.selectedDeck ? (
             <>
               <DeckDetailsPanel
+                focus={workshop.focus}
                 selectedDeck={workshop.selectedDeck}
                 shareMessage={workshop.shareMessage}
                 onDeleteDeck={workshop.setDeckPendingDelete}
@@ -97,7 +100,8 @@ export function DeckEditor({ customDecks, onDecksChange, onBack, initialDeckId, 
                 bulkCategory={workshop.bulkCategory}
                 cardPage={workshop.cardPage}
                 deletedCards={workshop.deletedCards}
-                focusCardId={workshop.focusCardId}
+                focus={workshop.focus}
+                onJump={workshop.jumpToCard}
                 pageCount={workshop.pageCount}
                 selectedCardIds={workshop.selectedCardIds}
                 selectedDeck={workshop.selectedDeck}
