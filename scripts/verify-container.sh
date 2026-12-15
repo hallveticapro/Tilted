@@ -3,8 +3,8 @@ set -eu
 
 IMAGE=${1:-tilted:verify}
 NAME="tilted-verify-$$"
-PUBLIC_URL=https://tilted.example.test
-SHARE_IMAGE_URL=https://tilted.example.test/assets/cover.png
+PUBLIC_URL='https://tilted.example.test/?class=4&theme="blue"'
+SHARE_IMAGE_URL='https://tilted.example.test/assets/cover.png?crop=8|9&alt=<Tilted>'
 
 cleanup() {
   docker rm -f "$NAME" >/dev/null 2>&1 || true
@@ -75,6 +75,8 @@ for path in / /index.html /sw.js /site.webmanifest /assets/tilted-cover.png "/$E
   esac
 done
 
-printf '%s' "$INDEX" | grep -Fq "$PUBLIC_URL"
-printf '%s' "$INDEX" | grep -Fq "$SHARE_IMAGE_URL"
+printf '%s' "$INDEX" | grep -Fq 'property="og:url" content="https://tilted.example.test/?class=4&amp;theme=&quot;blue&quot;"'
+for attribute in 'property="og:image"' 'property="og:image:secure_url"' 'name="twitter:image"'; do
+  printf '%s' "$INDEX" | grep -F "$attribute" | grep -Fq 'content="https://tilted.example.test/assets/cover.png?crop=8|9&amp;alt=&lt;Tilted&gt;"'
+done
 printf '%s\n' "Container verification passed on port $PORT."
