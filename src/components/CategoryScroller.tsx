@@ -1,11 +1,10 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 interface CategoryScrollerProps {
   ariaLabel: string;
   categories: string[];
   selectedCategory: string;
   onSelect: (category: string) => void;
-  compact?: boolean;
 }
 
 function CategoryArrowIcon({ direction }: { direction: "left" | "right" }) {
@@ -30,7 +29,6 @@ export function CategoryScroller({
   categories,
   selectedCategory,
   onSelect,
-  compact = false,
 }: CategoryScrollerProps) {
   const listRef = useRef<HTMLDivElement>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
@@ -46,26 +44,40 @@ export function CategoryScroller({
     setCanScrollRight(list.scrollLeft + list.clientWidth < list.scrollWidth - 1);
   }, []);
 
-  useEffect(() => {
-    updateScrollState();
-    window.addEventListener("resize", updateScrollState);
-    return () => window.removeEventListener("resize", updateScrollState);
-  }, [categories, updateScrollState]);
+  useLayoutEffect(() => {
+    const list = listRef.current;
+    const active = list?.querySelector<HTMLElement>('[aria-pressed="true"]');
+    if (!list || !active) return;
+    const revealSelection = () => {
+      const left = active.offsetLeft - list.scrollLeft;
+      const inset = parseFloat(getComputedStyle(list).scrollPaddingInlineStart) || 0;
+      if (left < inset || left + active.offsetWidth > list.clientWidth - inset) {
+        list.scrollLeft = active.offsetLeft - (list.clientWidth - active.offsetWidth) / 2;
+      }
+      updateScrollState();
+    };
+    revealSelection();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(revealSelection);
+    observer.observe(list);
+    observer.observe(active);
+    return () => observer.disconnect();
+  }, [selectedCategory, categories.length, updateScrollState]);
 
   const scroll = (direction: -1 | 1) => {
     listRef.current?.scrollBy({
-      left: direction * Math.max(180, listRef.current.clientWidth * 0.7),
-      behavior: "smooth",
+      left: direction * Math.max(112, listRef.current.clientWidth * 0.78),
+      behavior: window.matchMedia?.("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
     });
   };
 
   return (
     <nav
-      className={`category-scroller ${compact ? "category-scroller--compact" : ""}`}
+      className="category-scroller"
       aria-label={ariaLabel}
     >
       <button
-        className="category-scroller__arrow category-scroller__arrow--left"
+        className="category-scroller__arrow"
         type="button"
         aria-label="Scroll Categories Left"
         disabled={!canScrollLeft}
@@ -73,7 +85,8 @@ export function CategoryScroller({
       >
         <CategoryArrowIcon direction="left" />
       </button>
-      <div className="category-scroller__list" ref={listRef} onScroll={updateScrollState}>
+      <div className="category-scroller__list" ref={listRef} onScroll={updateScrollState}
+        data-left={canScrollLeft} data-right={canScrollRight}>
         {categories.map((category) => (
           <button
             className={selectedCategory === category ? "is-selected" : ""}
@@ -87,7 +100,7 @@ export function CategoryScroller({
         ))}
       </div>
       <button
-        className="category-scroller__arrow category-scroller__arrow--right"
+        className="category-scroller__arrow"
         type="button"
         aria-label="Scroll Categories Right"
         disabled={!canScrollRight}

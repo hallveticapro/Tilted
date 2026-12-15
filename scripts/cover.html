@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Tilted share image</title>
+    <link rel="stylesheet" href="../src/styles/base.css" />
+    <link rel="stylesheet" href="../src/styles/home.css" />
+    <style>
+      .home {
+        padding: 0;
+        height: 100vh;
+        grid-template-columns: 47% 53%;
+        background-image: repeating-conic-gradient(from -5deg at 72% 51%, #ffdf73 0deg 10deg, transparent 10deg 23deg);
+      }
+      .home::before { background: radial-gradient(ellipse at 72% 51%, transparent 20%, var(--gold) 82%); }
+      .home::after { background-size: 11px 11px; }
+      .title { text-align: center; margin: 0 0 10px 52px; }
+      .wordmark { font-size: 168px; margin: 0 0 42px; }
+      p { font: 400 43px/1.05 var(--display); }
+      img { width: 602px; margin-right: 14px; }
+    </style>
+  </head>
+  <body>
+    <main class="home">
+      <div class="title">
+        <h1 class="wordmark" aria-label="Tilted"><span>T</span><span>I</span><span>L</span><span>T</span><span>E</span><span>D</span></h1>
+        <p>You guess.<br />Your team gives the clues.</p>
+      </div>
+      <img src="../src/assets/mascot.svg" alt="A smiling phone running in red sneakers" />
+    </main>
+  </body>
+</html>

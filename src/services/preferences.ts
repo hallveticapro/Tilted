@@ -5,8 +5,11 @@ import {
   writeStoredValue,
 } from "./safeStorage";
 
+const TILT_ENABLED_KEY = "tilted.tiltEnabled.v1";
 export const REVERSE_TILT_KEY = "tilted.reverseTilt.v1";
 export const SOUND_EFFECTS_KEY = "tilted.soundEffects.v1";
+const MUSIC_KEY = "tilted.music.v1";
+const VOLUME_KEY = "tilted.volume.v1";
 export const VIBRATION_KEY = "tilted.vibration.v1";
 export const SENSITIVITY_KEY = "tilted.sensitivity.v1";
 export const CLASSROOM_ONLY_KEY = "tilted.classroomOnly.v1";
@@ -22,13 +25,20 @@ function saveBooleanPreference(key: string, value: boolean, storage?: Storage): 
   writeStoredValue(getBrowserStorage(storage), key, String(value));
 }
 
+export function loadTiltEnabled(storage?: Storage): boolean {
+  return loadBooleanPreference(TILT_ENABLED_KEY, true, storage);
+}
+
+export function saveTiltEnabled(value: boolean, storage?: Storage): void {
+  saveBooleanPreference(TILT_ENABLED_KEY, value, storage);
+}
+
 export function loadReverseTilt(storage?: Storage): boolean {
   const browserStorage = getBrowserStorage(storage);
-  const stored =
-    readStoredValue(browserStorage, REVERSE_TILT_KEY) ??
-    readStoredValue(browserStorage, LEGACY_REVERSE_TILT_KEY);
-  if (stored !== null) {
-    writeStoredValue(browserStorage, REVERSE_TILT_KEY, stored);
+  const current = readStoredValue(browserStorage, REVERSE_TILT_KEY);
+  if (current !== null) return current === "true";
+  const stored = readStoredValue(browserStorage, LEGACY_REVERSE_TILT_KEY);
+  if (stored !== null && writeStoredValue(browserStorage, REVERSE_TILT_KEY, stored)) {
     removeStoredValue(browserStorage, LEGACY_REVERSE_TILT_KEY);
   }
   return stored === "true";
@@ -95,4 +105,21 @@ export function saveFavoriteDecks(deckIds: string[], storage?: Storage): void {
     FAVORITE_DECKS_KEY,
     JSON.stringify(Array.from(new Set(deckIds))),
   );
+}
+
+export function loadMusic(storage?: Storage): boolean {
+  return loadBooleanPreference(MUSIC_KEY, false, storage);
+}
+
+export function saveMusic(value: boolean, storage?: Storage) {
+  saveBooleanPreference(MUSIC_KEY, value, storage);
+}
+
+export function loadVolume(storage?: Storage) {
+  const value = Number(readStoredValue(getBrowserStorage(storage), VOLUME_KEY));
+  return Number.isInteger(value) && value >= 5 && value <= 100 ? value : 75;
+}
+
+export function saveVolume(value: number, storage?: Storage) {
+  writeStoredValue(getBrowserStorage(storage), VOLUME_KEY, String(value));
 }

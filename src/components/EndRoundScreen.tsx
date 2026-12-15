@@ -1,11 +1,17 @@
-import type { RoundResult } from "../types";
+import type { ReactNode } from "react";
+import type { CardOutcome, Deck, RoundResult } from "../types";
 import { downloadText } from "../services/download";
+import { practiceDeck } from "../services/practice";
 import { exportHistoryCsv } from "../services/roundHistory";
 import { ScreenLayout } from "./ScreenLayout";
+import { Icon } from "./Icon";
+import "../styles/recaps.css";
 
 interface EndRoundScreenProps {
+  notice?: ReactNode;
   result: RoundResult;
   onPlayAgain: () => void;
+  onPractice?: (deck: Deck) => void;
   onChooseDeck: () => void;
   onHome: () => void;
   onNextRound?: () => void;
@@ -13,16 +19,21 @@ interface EndRoundScreenProps {
   bestScore?: number;
 }
 
-function ResultList({ title, cards }: { title: string; cards: RoundResult["correctCards"] }) {
+export function ResultList({ title, cards, outcome }: {
+  title: string;
+  cards: RoundResult["correctCards"];
+  outcome: CardOutcome;
+}) {
   return (
-    <section className="result-list">
-      <h2>{title}</h2>
+    <section className={`result-list result-list--${outcome}`}>
+      <h2><Icon name={outcome === "correct" ? "check" : "pass"} />{title}<span className="result-list__count">{cards.length}</span></h2>
       {cards.length > 0 ? (
         <ul>
-          {cards.map((card) => (
-            <li key={card.id}>
-              <span>{card.prompt}</span>
-              {card.answer && card.answer !== card.prompt && <small>{card.answer}</small>}
+          {cards.map((card, index) => (
+            <li key={`${card.id}-${index}`}>
+              <strong>{card.prompt}</strong>
+              {card.answer && card.answer !== card.prompt && <small><b>Answer</b> {card.answer}</small>}
+              {card.clue && card.clue !== card.prompt && <small>{card.clue}</small>}
             </li>
           ))}
         </ul>
@@ -33,49 +44,63 @@ function ResultList({ title, cards }: { title: string; cards: RoundResult["corre
   );
 }
 
+export function PracticeButton({ result, onPractice }: { result: RoundResult; onPractice: (deck: Deck) => void }) {
+  const deck = practiceDeck(result);
+  if (!deck) return null;
+  const count = deck.cards.length;
+  return (
+    <button className="button button--secondary practice-button" type="button" onClick={() => onPractice(deck)}>
+      <Icon name="cards" />Practice {count} missed {count === 1 ? "card" : "cards"}
+    </button>
+  );
+}
+
 export function EndRoundScreen({
   result,
+  notice,
   onPlayAgain,
+  onPractice,
   onChooseDeck,
   onHome,
   onNextRound,
   teamName,
   bestScore,
 }: EndRoundScreenProps) {
+  const score = result.correctCards.length;
+  const attempted = score + result.passedCards.length;
   return (
-    <ScreenLayout title="Round Complete!" eyebrow={result.deckName}>
-      <section className="score-card">
-        <p>Final score</p>
-        <strong>{result.correctCards.length}</strong>
-        <small>{result.passedCards.length} passed</small>
-        {bestScore !== undefined && <small>Deck best: {bestScore}</small>}
-      </section>
-      <div className="button-row">
-        {onNextRound ? (
-          <button className="button button--primary" type="button" onClick={onNextRound}>Next Team</button>
-        ) : (
-          <button className="button button--primary" type="button" onClick={onPlayAgain}>Play Again</button>
-        )}
-        <button className="button button--secondary" type="button" onClick={onChooseDeck}>
-          Choose Deck
-        </button>
-        <button className="button button--ghost" type="button" onClick={onHome}>
-          Home
-        </button>
-        <button
-          className="button button--ghost"
-          type="button"
-          onClick={() =>
-            downloadText(exportHistoryCsv([result]), "tilted-round-result.csv", "text/csv")
-          }
-        >
-          Export result
-        </button>
+    <ScreenLayout title="Round Complete!" eyebrow={result.deckName} className="recap-screen">
+      {notice}
+      <div className="round-recap">
+        <section className="recap-score" aria-label="Round score">
+          <div className="recap-score__mark"><Icon name={score > 0 ? "trophy" : "spark"} /></div>
+          <div className="recap-score__total"><strong>{score}</strong><span>correct</span></div>
+          <div className="recap-score__details">
+            <p>{score > 0 ? "Nice teamwork!" : "Ready for another go?"}</p>
+            <span>{result.passedCards.length} passed · {attempted} {attempted === 1 ? "card" : "cards"} played</span>
+            {bestScore !== undefined && <small>Deck best: {bestScore} <span>across all round lengths</span></small>}
+            {teamName && <small className="result-team-note">Scored for {teamName}.</small>}
+          </div>
+        </section>
+        <div className="recap-actions">
+          {onNextRound ? (
+            <button className="button button--primary button--large" type="button" onClick={onNextRound}>Next Team<Icon name="arrow" /></button>
+          ) : (
+            <button className="button button--primary button--large" type="button" onClick={onPlayAgain}><Icon name="play" />Play Again</button>
+          )}
+          {onPractice && <PracticeButton result={result} onPractice={onPractice} />}
+          <div className="recap-actions__secondary">
+            <button className="button button--secondary" type="button" onClick={onChooseDeck}><Icon name="cards" />Choose Deck</button>
+            <button className="button button--ghost" type="button" onClick={onHome}>Home</button>
+          </div>
+          <button className="recap-export" type="button" onClick={() => downloadText(exportHistoryCsv([result]), "tilted-round-result.csv", "text/csv")}>
+            Export result <span>Anonymous CSV</span>
+          </button>
+        </div>
       </div>
-      {teamName && <p className="muted result-team-note">Scored for {teamName}.</p>}
-      <section className="result-columns">
-        <ResultList title="Correct cards" cards={result.correctCards} />
-        <ResultList title="Passed cards" cards={result.passedCards} />
+      <section className="result-columns" aria-label="Cards from this round">
+        <ResultList title="Correct cards" cards={result.correctCards} outcome="correct" />
+        <ResultList title="Passed cards" cards={result.passedCards} outcome="pass" />
       </section>
     </ScreenLayout>
   );

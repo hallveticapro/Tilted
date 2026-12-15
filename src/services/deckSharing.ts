@@ -1,5 +1,8 @@
 import type { Deck } from "../types";
-import { exportDeck, importDeck } from "./deckStorage";
+import { importDeck, MAX_IMPORT_BYTES, validateDeck } from "./deckStorage";
+
+export const MAX_SHARE_URL_LENGTH = 64_000;
+const MAX_ENCODED_SHARE_LENGTH = MAX_IMPORT_BYTES * 4 + 4;
 
 export type SharedDeckReadResult =
   | { status: "none" }
@@ -23,17 +26,29 @@ function decode(text: string): string {
 
 export function createDeckShareUrl(deck: Deck): string {
   const url = new URL(window.location.href);
-  url.hash = `deck=${encode(exportDeck(deck))}`;
-  return url.toString();
+  const json = JSON.stringify(validateDeck(deck));
+  if (json.length > MAX_IMPORT_BYTES) {
+    throw new Error("This deck is too large for a share link. Export a JSON library backup instead.");
+  }
+  url.hash = `deck=${encode(json)}`;
+  const sharedUrl = url.toString();
+  if (sharedUrl.length > MAX_SHARE_URL_LENGTH) {
+    throw new Error("This deck is too large for a share link. Export it as JSON instead.");
+  }
+  return sharedUrl;
 }
 
-export function readSharedDeckFromLocation(): SharedDeckReadResult {
-  if (!window.location.hash.startsWith("#deck=")) {
+export function readSharedDeckFromLocation(hash = window.location.hash): SharedDeckReadResult {
+  if (!hash.startsWith("#deck=")) {
     return { status: "none" };
+  }
+  const encoded = hash.slice(6);
+  if (encoded.length > MAX_ENCODED_SHARE_LENGTH) {
+    return { status: "error", message: "That JSON deck is too large to import." };
   }
   let json: string;
   try {
-    json = decode(window.location.hash.slice(6));
+    json = decode(encoded);
   } catch {
     return {
       status: "error",

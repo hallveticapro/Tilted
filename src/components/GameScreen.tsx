@@ -1,6 +1,8 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTimer } from "../hooks/useTimer";
-import { playOutcomeSound } from "../services/audio";
+import { dealCards } from "../services/dealCards";
+import { getRoundCards } from "../services/roundSettings";
+import { playCue, pulseForOutcome, startMusic } from "../services/audio";
 import type {
   Card,
   CardOutcome,
@@ -12,6 +14,7 @@ import type {
   TiltAction,
   GameMode,
 } from "../types";
+import { Icon } from "./Icon";
 import { createId } from "../utils/id";
 
 interface GameScreenProps {
@@ -21,23 +24,16 @@ interface GameScreenProps {
   motionAction: TiltAction | null;
   onRoundEnd: (result: RoundResult) => void;
   onQuit: () => void;
+  onToggleSound?: () => void;
   notice?: string | null;
   gameMode?: GameMode;
+  previousRounds?: readonly RoundResult[];
   teamId?: string;
   teamName?: string;
   playerName?: string;
 }
 
 const FEEDBACK_DURATION_MS = 500;
-
-export function shuffleCards<T>(items: T[]): T[] {
-  const result = [...items];
-  for (let index = result.length - 1; index > 0; index -= 1) {
-    const swapIndex = Math.floor(Math.random() * (index + 1));
-    [result[index], result[swapIndex]] = [result[swapIndex], result[index]];
-  }
-  return result;
-}
 
 export function buildRoundResult(
   deck: Deck,
@@ -68,22 +64,16 @@ export function GameScreen({
   motionAction,
   onRoundEnd,
   onQuit,
+  onToggleSound,
   notice,
   gameMode = "quick",
+  previousRounds,
   teamId,
   teamName,
   playerName,
 }: GameScreenProps) {
-  const eligibleCards = useMemo(
-    () =>
-      deck.cards.filter(
-        (card) =>
-          (settings.difficultyFilter === "all" || card.difficulty === settings.difficultyFilter) &&
-          (!settings.subcategoryFilter || card.category === settings.subcategoryFilter),
-      ),
-    [deck.cards, settings.difficultyFilter, settings.subcategoryFilter],
-  );
-  const [cards, setCards] = useState(() => shuffleCards(eligibleCards));
+  const eligibleCards = useMemo(() => getRoundCards(deck, settings), [deck, settings]);
+  const [cards, setCards] = useState(() => dealCards(eligibleCards, deck.id, previousRounds));
   const [cardIndex, setCardIndex] = useState(0);
   const [score, setScore] = useState(0);
   const [passCount, setPassCount] = useState(0);
@@ -94,8 +84,14 @@ export function GameScreen({
   const finishedRef = useRef(false);
   const handledMotionActionRef = useRef(0);
   const feedbackTimeoutRef = useRef<number | null>(null);
-  const completionTimeoutRef = useRef<number | null>(null);
   const inputLockedRef = useRef(false);
+
+  const cardRef = useRef<HTMLElement>(null);
+  const hintRef = useRef<HTMLParagraphElement>(null);
+  const resumeRef = useRef<HTMLButtonElement>(null);
+  const pauseRef = useRef<HTMLButtonElement>(null);
+  const menuRef = useRef<HTMLButtonElement>(null);
+  const wasPaused = useRef(false);
 
   const finishRound = useCallback(
     (outcomes = outcomesRef.current) => {
@@ -116,14 +112,33 @@ export function GameScreen({
     [deck, gameMode, onRoundEnd, playerName, settings.durationSeconds, teamId, teamName],
   );
 
-  const { remainingSeconds, isPaused, togglePause } = useTimer({
+  const { remainingSeconds, isPaused, togglePause, canScore } = useTimer({
     durationSeconds: settings.durationSeconds,
     onExpire: finishRound,
   });
 
+  useEffect(() => {
+    if (isPaused || !settings.soundEnabled || !settings.musicEnabled) return;
+    let stop: (() => void) | undefined;
+    const sync = () => {
+      stop?.();
+      if (!document.hidden && canScore()) stop = startMusic();
+    };
+    sync();
+    document.addEventListener("visibilitychange", sync);
+    return () => {
+      document.removeEventListener("visibilitychange", sync);
+      stop?.();
+    };
+  }, [canScore, isPaused, settings.musicEnabled, settings.soundEnabled]);
+
+  useEffect(() => {
+    if (settings.soundEnabled && remainingSeconds > 0 && remainingSeconds <= 5) playCue("tick");
+  }, [remainingSeconds, settings.soundEnabled]);
+
   const recordOutcome = useCallback(
     (outcome: CardOutcome) => {
-      if (finishedRef.current || isPaused || inputLockedRef.current) {
+      if (finishedRef.current || !canScore() || inputLockedRef.current) {
         return;
       }
       inputLockedRef.current = true;
@@ -134,25 +149,11 @@ export function GameScreen({
         return;
       }
 
-      const nextOutcomes = [...outcomesRef.current, { card, outcome }];
-      outcomesRef.current = nextOutcomes;
+      outcomesRef.current.push({ card, outcome });
       setFeedback(outcome);
       setShowAnswer(false);
-      if (feedbackTimeoutRef.current !== null) {
-        window.clearTimeout(feedbackTimeoutRef.current);
-      }
-      feedbackTimeoutRef.current = window.setTimeout(() => {
-        setFeedback(null);
-        inputLockedRef.current = false;
-        feedbackTimeoutRef.current = null;
-      }, FEEDBACK_DURATION_MS);
-
-      if (settings.vibrationEnabled && typeof navigator.vibrate === "function") {
-        navigator.vibrate(outcome === "correct" ? 70 : [45, 35, 45]);
-      }
-      if (settings.soundEnabled) {
-        playOutcomeSound(outcome);
-      }
+      if (settings.vibrationEnabled) pulseForOutcome(outcome);
+      if (settings.soundEnabled) playCue(outcome);
 
       if (outcome === "correct") {
         setScore((current) => current + 1);
@@ -164,13 +165,21 @@ export function GameScreen({
         outcome === "pass" &&
         settings.passLimit !== null &&
         passCount + 1 >= settings.passLimit;
-      if (reachedPassLimit || (cardIndex + 1 >= cards.length && !settings.cycleDeck)) {
-        completionTimeoutRef.current = window.setTimeout(() => {
-          finishRound(nextOutcomes);
-          completionTimeoutRef.current = null;
-        }, FEEDBACK_DURATION_MS);
-      } else if (cardIndex + 1 >= cards.length) {
-        setCards(shuffleCards(eligibleCards));
+      const deckFinished = cardIndex + 1 >= cards.length;
+      const roundFinished = reachedPassLimit || (deckFinished && !settings.cycleDeck);
+      feedbackTimeoutRef.current = window.setTimeout(() => {
+        feedbackTimeoutRef.current = null;
+        if (roundFinished) {
+          finishRound();
+        } else {
+          setFeedback(null);
+          inputLockedRef.current = false;
+        }
+      }, FEEDBACK_DURATION_MS);
+
+      if (roundFinished) return;
+      if (deckFinished) {
+        setCards(dealCards(eligibleCards, deck.id, previousRounds, card.id));
         setCardIndex(0);
       } else {
         setCardIndex((current) => current + 1);
@@ -180,8 +189,10 @@ export function GameScreen({
       cardIndex,
       cards,
       eligibleCards,
+      deck.id,
+      previousRounds,
       finishRound,
-      isPaused,
+      canScore,
       passCount,
       settings.cycleDeck,
       settings.passLimit,
@@ -194,9 +205,6 @@ export function GameScreen({
     () => () => {
       if (feedbackTimeoutRef.current !== null) {
         window.clearTimeout(feedbackTimeoutRef.current);
-      }
-      if (completionTimeoutRef.current !== null) {
-        window.clearTimeout(completionTimeoutRef.current);
       }
     },
     [],
@@ -211,30 +219,62 @@ export function GameScreen({
     recordOutcome(motionAction.outcome);
   }, [motionAction, recordOutcome]);
 
+  useLayoutEffect(() => {
+    if (cardRef.current) cardRef.current.scrollTop = 0;
+  }, [cards, cardIndex, isPaused]);
+
+  useLayoutEffect(() => {
+    if (!showAnswer || !cardRef.current || !hintRef.current) return;
+    const card = cardRef.current;
+    card.focus({ preventScroll: true });
+    const hintTop = hintRef.current.getBoundingClientRect().top - card.getBoundingClientRect().top;
+    card.scrollTop += hintTop - card.clientTop - 8;
+  }, [showAnswer]);
+
+  useEffect(() => {
+    if (isPaused) resumeRef.current?.focus({ preventScroll: true });
+    else if (wasPaused.current) (pauseRef.current ?? menuRef.current)?.focus({ preventScroll: true });
+    wasPaused.current = isPaused;
+  }, [isPaused]);
+
+  const undoLast = () => {
+    if (!isPaused || feedback || finishedRef.current) return;
+    const last = outcomesRef.current.pop();
+    if (!last) return;
+    if (outcomesRef.current.length === 0) resumeRef.current?.focus({ preventScroll: true });
+    if (last.outcome === "correct") setScore((value) => value - 1);
+    else setPassCount((value) => value - 1);
+    setCards([last.card, ...cards.slice(cardIndex)]);
+    setCardIndex(0);
+    setShowAnswer(false);
+  };
+
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.repeat || event.altKey || event.ctrlKey || event.metaKey || event.defaultPrevented) return;
+      if (event.target instanceof HTMLElement && event.target.matches("input, select, textarea, [contenteditable]")) return;
       if (event.key === "ArrowRight") {
         event.preventDefault();
         recordOutcome("correct");
       } else if (event.key === "ArrowLeft") {
         event.preventDefault();
         recordOutcome("pass");
-      } else if (event.code === "Space") {
+      } else if (event.key === "Escape" || (event.code === "Space" && !(event.target instanceof HTMLButtonElement))) {
         event.preventDefault();
-        togglePause();
+        if (!feedback) togglePause();
       }
     };
 
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [recordOutcome, togglePause]);
+  }, [recordOutcome, togglePause, feedback]);
 
   const currentCard: Card | undefined = cards[cardIndex];
   const promptLength = currentCard?.prompt.length ?? 0;
   const promptSizeClass =
     promptLength > 80
       ? "game-card__prompt--extra-long"
-      : promptLength > 48
+      : promptLength > 27
         ? "game-card__prompt--long"
         : "";
   const hasActiveMotion =
@@ -243,72 +283,85 @@ export function GameScreen({
   const showActionPanel = !isPaused && (!hasActiveMotion || showControls);
 
   return (
-    <main
-      className={`game-screen ${showActionPanel ? "game-screen--actions-visible" : ""} ${
-        feedback ? `game-screen--${feedback}` : ""
-      }`}
-    >
+    <main className="game-screen">
       {feedback && (
         <div className={`feedback-flash feedback-flash--${feedback}`} role="status">
-          <strong>{feedback === "correct" ? "Correct!" : "Pass"}</strong>
+          <strong><Icon name={feedback === "correct" ? "check" : "pass"} /> {feedback === "correct" ? "Correct!" : "Pass"}</strong>
         </div>
       )}
       <header className="game-topbar">
         <div className="game-hud">
-          <div>
+          <div className={remainingSeconds <= 5 ? "game-hud__clock is-urgent" : "game-hud__clock"}>
+            <Icon name="timer" />
             <span>Time</span>
             <strong>{remainingSeconds}</strong>
+            <progress aria-hidden="true" value={remainingSeconds} max={settings.durationSeconds} />
           </div>
           <div>
-            <span>Score</span>
+            <Icon name="check" /><span>Score</span>
             <strong>{score}</strong>
           </div>
           <div>
-            <span>Pass</span>
-            <strong>{passCount}</strong>
+            <Icon name="pass" /><span>Pass</span>
+            <strong>{passCount}{settings.passLimit && <small>/{settings.passLimit}</small>}</strong>
           </div>
         </div>
+        {onToggleSound && (!hasActiveMotion || isPaused || showControls) && (
+          <button type="button" className="icon-button" onClick={onToggleSound}
+            aria-label={settings.soundEnabled ? "Mute sound" : "Enable sound"}>
+            <Icon name={settings.soundEnabled ? "sound" : "mute"} />
+          </button>
+        )}
         {showMenuButton && (
           <button
-            className="game-menu-button"
+            ref={menuRef}
+            className="icon-button game-menu-button"
             type="button"
             aria-controls="optional-card-actions"
             aria-expanded={showControls}
             aria-label={showControls ? "Hide Controls" : "Show Controls"}
             onClick={() => setShowControls((current) => !current)}
           >
-            <span className="game-menu-button__icon" aria-hidden="true">
-              <span />
-              <span />
-              <span />
-            </span>
+            <Icon name={showControls ? "close" : "tune"} />
           </button>
         )}
       </header>
       {notice && <p className="game-notice notice notice--warning">{notice}</p>}
 
-      <section className={`game-card ${currentCard?.clue ? "game-card--with-clue" : ""}`} aria-live="polite">
+      <section
+        ref={cardRef}
+        tabIndex={isPaused ? undefined : 0}
+        aria-label="Current card"
+        className={`game-card ${currentCard?.clue ? "game-card--with-clue" : ""}`}
+        aria-live="polite"
+        aria-atomic="true"
+      >
         {isPaused ? (
           <div className="game-card__paused">
-            <p>Round Paused</p>
+            <h1>Round Paused</h1>
             <div className="game-card__paused-actions">
-              <button className="button button--primary" type="button" onClick={togglePause}>
-                Resume
+              <button ref={resumeRef} className="button button--primary" type="button" onClick={togglePause}>
+                <Icon name="play" /> Resume
               </button>
+              {score + passCount > 0 && (
+                <button className="button button--secondary" type="button" disabled={Boolean(feedback)} onClick={undoLast}>
+                  <Icon name="history" /> Undo last
+                </button>
+              )}
               <button className="button button--danger" type="button" onClick={onQuit}>
                 Quit Round
               </button>
             </div>
           </div>
         ) : (
-          <>
+          <div className="game-card__content">
             <p className="game-card__category">{currentCard?.category ?? deck.name}</p>
             <h1 className={`game-card__prompt ${promptSizeClass}`}>{currentCard?.prompt}</h1>
             {currentCard?.clue && <p className="game-card__clue">{currentCard.clue}</p>}
             {currentCard?.answer && (
               <div className="answer-reveal">
                 {showAnswer ? (
-                  <p>
+                  <p ref={hintRef}>
                     Hint: <strong>{currentCard.answer}</strong>
                   </p>
                 ) : (
@@ -322,7 +375,7 @@ export function GameScreen({
                 )}
               </div>
             )}
-          </>
+          </div>
         )}
       </section>
 
@@ -331,21 +384,23 @@ export function GameScreen({
           <button
             className="game-action game-action--pass"
             type="button"
+            aria-disabled={Boolean(feedback)}
             onClick={() => recordOutcome("pass")}
           >
-            <span aria-hidden="true">←</span>
+            <Icon name="back" />
             Pass
           </button>
-          <button className="pause-button" type="button" onClick={togglePause}>
-            Pause
+          <button ref={pauseRef} className="pause-button" type="button" disabled={Boolean(feedback)} onClick={togglePause}>
+            <Icon name="pause" /> Pause
           </button>
           <button
             className="game-action game-action--correct"
             type="button"
+            aria-disabled={Boolean(feedback)}
             onClick={() => recordOutcome("correct")}
           >
             Correct
-            <span aria-hidden="true">→</span>
+            <Icon name="check" />
           </button>
         </section>
       )}

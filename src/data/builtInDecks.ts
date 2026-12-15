@@ -1,7 +1,7 @@
 import type { Card, Deck, Difficulty } from "../types";
 import { getDeckPromptExpansions } from "./deckPromptExpansions";
+import { applyEducationTopics } from "./educationTopics";
 import { expandedDeckSeeds } from "./expandedDeckSeeds";
-
 import { studentRequestedDecks } from "./studentRequestedDecks";
 
 type SeedCard = Omit<Card, "id">;
@@ -291,4 +291,4 @@ export const builtInDecks: Deck[] = [
     ]),
   },
   ...expandedDeckSeeds.map(makePromptDeck),
-].map(expandDeck).concat(studentRequestedDecks);
+].map(expandDeck).map(applyEducationTopics).concat(studentRequestedDecks);

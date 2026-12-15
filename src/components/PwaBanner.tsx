@@ -14,7 +14,7 @@ export function PwaBanner({ online, canInstall, updateReady, showIosInstallHint,
     return <aside className="pwa-banner" role="status">Browser storage is unavailable. Custom decks and history will not survive a refresh.</aside>;
   }
   if (!online) {
-    return <aside className="pwa-banner" role="status">Offline mode: built-in decks remain available.</aside>;
+    return <aside className="pwa-banner" role="status">Offline mode. Play with decks saved on this device.</aside>;
   }
   if (updateReady) {
     return <aside className="pwa-banner" role="status">A new Tilted version is ready.<button type="button" onClick={onUpdate}>Reload update</button></aside>;

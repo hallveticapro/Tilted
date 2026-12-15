@@ -1,18 +1,19 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { builtInDecks } from "../data/builtInDecks";
 import type { useMotionControls } from "../hooks/useMotionControls";
-import type { useRoundDisplay } from "../hooks/useRoundDisplay";
-import type { Screen } from "../services/appFlow";
+import type { NavigationScreen, Screen } from "../services/appFlow";
+import { getBestScore } from "../services/roundHistory";
 import { getActivePlayer, getActiveTeam } from "../services/teamSession";
 import type { Deck, GameMode, RoundResult, RoundSettings, TeamSession } from "../types";
 import { CountdownScreen } from "./CountdownScreen";
 import { DeckEditor } from "./DeckEditor";
-import { DeckSelectScreen } from "./DeckSelectScreen";
+import { DeckSelectScreen, type DeckView } from "./DeckSelectScreen";
 import { EndRoundScreen } from "./EndRoundScreen";
 import { ForeheadSetupScreen } from "./ForeheadSetupScreen";
 import { GameScreen } from "./GameScreen";
+import type { useRoundHistory } from "../hooks/useRoundHistory";
+import { HistoryNotice } from "./HistoryNotice";
 import { HistoryScreen } from "./HistoryScreen";
-import { HomeScreen } from "./HomeScreen";
 import { HowToPlayScreen } from "./HowToPlayScreen";
 import { LandscapeGateScreen } from "./LandscapeGateScreen";
 import { MotionDiagnosticScreen } from "./MotionDiagnosticScreen";
@@ -24,35 +25,34 @@ import { TeamTurnScreen } from "./TeamTurnScreen";
 interface AppScreensProps {
   screen: Screen;
   customDecks: Deck[];
-  selectedDeck: Deck;
+  importedDeckId?: string;
+  virtualDeck: Deck | null;
   settings: RoundSettings;
   motion: ReturnType<typeof useMotionControls>;
-  roundDisplay: ReturnType<typeof useRoundDisplay>;
   tiltModeEnabled: boolean;
   gameMode: GameMode;
   teamSession: TeamSession | null;
   roundResult: RoundResult | null;
-  history: RoundResult[];
+  history: ReturnType<typeof useRoundHistory>;
   favoriteDeckIds: string[];
   classroomOnly: boolean;
   gameNotice: string | null;
   frame: (content: ReactNode, showBanner?: boolean) => ReactNode;
-  onClearHistory: () => void;
-  onGoToScreen: (screen: Screen) => void;
-  onHomePlay: () => void;
+  onGoToScreen: (screen: NavigationScreen) => void;
   onTeamStart: (session: TeamSession) => void;
   onTeamQuit: () => void;
+  onRematch: () => void;
   onMotionReset: () => void;
   onMotionBack: () => void;
   onChooseDeck: (deckId: string) => void;
+  onPractice: (deck: Deck) => void;
   onChooseMixedDeck: (decks: Deck[], label: string) => void;
   onToggleFavorite: (deckId: string) => void;
   onClassroomOnlyChange: (value: boolean) => void;
   onSettingsChange: (settings: RoundSettings) => void;
   onStartRound: () => void;
   onContinueWithoutMotion: () => void;
-  onCancelLandscape: () => void;
-  onBeginCountdown: () => void;
+  onAdvanceStart: () => void;
   onCancelPreGame: () => void;
   onFinishCountdown: () => void;
   onRoundEnd: (result: RoundResult) => void;
@@ -62,13 +62,13 @@ interface AppScreensProps {
   onDecksChange: (decks: Deck[]) => void;
 }
 
-export function AppScreens({
+export default function AppScreens({
   screen,
   customDecks,
-  selectedDeck,
+  importedDeckId,
+  virtualDeck,
   settings,
   motion,
-  roundDisplay: _roundDisplay,
   tiltModeEnabled,
   gameMode,
   teamSession,
@@ -78,22 +78,21 @@ export function AppScreens({
   classroomOnly,
   gameNotice,
   frame,
-  onClearHistory,
   onGoToScreen,
-  onHomePlay,
   onTeamStart,
   onTeamQuit,
+  onRematch,
   onMotionReset,
   onMotionBack,
   onChooseDeck,
+  onPractice,
   onChooseMixedDeck,
   onToggleFavorite,
   onClassroomOnlyChange,
   onSettingsChange,
   onStartRound,
   onContinueWithoutMotion,
-  onCancelLandscape,
-  onBeginCountdown,
+  onAdvanceStart,
   onCancelPreGame,
   onFinishCountdown,
   onRoundEnd,
@@ -102,23 +101,22 @@ export function AppScreens({
   onNextTeamRound,
   onDecksChange,
 }: AppScreensProps) {
-  if (screen === "home") {
-    return frame(
-      <HomeScreen
-        onPlay={onHomePlay}
-        onTeamGame={() => onGoToScreen("team-setup")}
-        onHistory={() => onGoToScreen("history")}
-        onEditDecks={() => onGoToScreen("editor")}
-        onHowToPlay={() => onGoToScreen("how-to-play")}
-      />,
-    );
-  }
+  const [lastView, setLastView] = useState<DeckView>();
+
+  const selectedDeck = virtualDeck ?? builtInDecks.find(({ id }) => id === settings.deckId)
+    ?? customDecks.find(({ id }) => id === settings.deckId) ?? builtInDecks[0];
 
   if (screen === "history") {
+    const allowed = classroomOnly
+      ? new Set([...builtInDecks.filter((deck) => deck.classroomSafe !== false), ...customDecks].map(({ id }) => id))
+      : undefined;
     return frame(
       <HistoryScreen
-        history={history}
-        onClear={onClearHistory}
+        history={history.rounds}
+        onPractice={onPractice}
+        allowedPracticeIds={allowed}
+        notice={history.issue && <HistoryNotice history={history} onRetry={history.retry} onRepair={history.repair} />}
+        onClear={history.clear}
         onBack={() => onGoToScreen("home")}
       />,
     );
@@ -141,8 +139,10 @@ export function AppScreens({
   if (screen === "team-results" && teamSession) {
     return frame(
       <TeamResultsScreen
+        notice={<HistoryNotice history={history} onRetry={history.retry} />}
         session={teamSession}
         onHome={onTeamQuit}
+        onRematch={onRematch}
         onPlayAgain={() => onGoToScreen("team-setup")}
       />,
     );
@@ -151,6 +151,7 @@ export function AppScreens({
   if (screen === "motion-test") {
     return frame(
       <MotionDiagnosticScreen
+        settings={settings}
         permission={motion.permission}
         status={motion.status}
         sample={motion.currentSample}
@@ -174,13 +175,16 @@ export function AppScreens({
     return frame(
       <DeckSelectScreen
         builtInDecks={builtInDecks}
+        teamGame={gameMode === "teams"}
+        initialView={lastView}
+        onRemember={setLastView}
         customDecks={customDecks}
         onSelect={onChooseDeck}
         onBack={() => onGoToScreen("home")}
         onEditDecks={() => onGoToScreen("editor")}
         favoriteDeckIds={favoriteDeckIds}
         classroomOnly={classroomOnly}
-        recentDeckIds={history.map(({ deckId }) => deckId).slice(0, 6)}
+        recentDeckIds={[...new Set(history.rounds.map(({ deckId }) => deckId))]}
         onClassroomOnlyChange={onClassroomOnlyChange}
         onToggleFavorite={onToggleFavorite}
         onSelectMixed={onChooseMixedDeck}
@@ -193,7 +197,8 @@ export function AppScreens({
       <RoundSetupScreen
         deck={selectedDeck}
         settings={settings}
-        motionError={motion.error}
+        motionError={tiltModeEnabled ? motion.error : null}
+        requestingPermission={motion.permission === "requesting" && tiltModeEnabled}
         onSettingsChange={onSettingsChange}
         onStartRound={onStartRound}
         onContinueWithoutMotion={onContinueWithoutMotion}
@@ -204,7 +209,7 @@ export function AppScreens({
   }
 
   if (screen === "landscape-gate") {
-    return frame(<LandscapeGateScreen onCancel={onCancelLandscape} />, false);
+    return frame(<LandscapeGateScreen onCancel={onCancelPreGame} onContinue={tiltModeEnabled ? undefined : onAdvanceStart} />, false);
   }
 
   if (screen === "forehead-setup") {
@@ -213,7 +218,7 @@ export function AppScreens({
         movementDetected={motion.foreheadMovementDetected}
         soundEnabled={settings.soundEnabled}
         vibrationEnabled={settings.vibrationEnabled}
-        onReady={onBeginCountdown}
+        onReady={onAdvanceStart}
         onCancel={onCancelPreGame}
       />,
       false,
@@ -223,6 +228,7 @@ export function AppScreens({
   if (screen === "countdown") {
     return frame(
       <CountdownScreen
+        soundEnabled={settings.soundEnabled}
         reverseTilt={settings.reverseTilt}
         showTiltHint={tiltModeEnabled}
         onComplete={onFinishCountdown}
@@ -240,11 +246,13 @@ export function AppScreens({
         motionStatus={motion.status}
         motionAction={motion.lastAction}
         gameMode={gameMode}
+        previousRounds={teamSession?.rounds}
         teamId={teamSession ? getActiveTeam(teamSession).id : undefined}
         teamName={teamSession ? getActiveTeam(teamSession).name : undefined}
         playerName={teamSession ? getActivePlayer(teamSession) : undefined}
         onRoundEnd={onRoundEnd}
         onQuit={onQuitRound}
+        onToggleSound={() => onSettingsChange({ ...settings, soundEnabled: !settings.soundEnabled })}
         notice={gameNotice}
       />,
       false,
@@ -254,26 +262,23 @@ export function AppScreens({
   if (screen === "results" && roundResult) {
     return frame(
       <EndRoundScreen
+        notice={<HistoryNotice history={history} onRetry={history.retry} />}
         result={roundResult}
+        onPractice={teamSession ? undefined : onPractice}
         onPlayAgain={onPlayAgain}
         onChooseDeck={() => onGoToScreen("decks")}
         onHome={() => onGoToScreen("home")}
         onNextRound={teamSession ? onNextTeamRound : undefined}
         teamName={roundResult.teamName}
-        bestScore={history.reduce(
-          (best, result) =>
-            result.deckId === roundResult.deckId
-              ? Math.max(best, result.correctCards.length)
-              : best,
-          0,
-        )}
+        bestScore={getBestScore(history.rounds, roundResult.deckId)}
       />,
     );
   }
 
   if (screen === "editor") {
     return frame(
-      <DeckEditor customDecks={customDecks} onDecksChange={onDecksChange} onBack={() => onGoToScreen("home")} />,
+      <DeckEditor customDecks={customDecks} initialDeckId={importedDeckId} onDecksChange={onDecksChange}
+        onPlay={onChooseDeck} onBack={() => onGoToScreen(lastView && !importedDeckId ? "decks" : "home")} />,
     );
   }
 

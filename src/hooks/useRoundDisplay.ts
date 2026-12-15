@@ -17,79 +17,162 @@ type LockableScreen = Screen & {
   };
 };
 
-export function useRoundDisplay() {
-  const wakeLockRef = useRef<WakeLockSentinel | null>(null);
-  const activeRef = useRef(false);
+interface DisplaySession {
+  active: boolean;
+  wakeLock: WakeLockSentinel | null;
+  wakeRequest: Promise<void> | null;
+  engageRequest: Promise<void> | null;
+}
 
-  const requestWakeLock = useCallback(async () => {
-    if (wakeLockRef.current && !wakeLockRef.current.released) {
+async function releaseWakeLock(sentinel: WakeLockSentinel | null) {
+  try {
+    await sentinel?.release();
+  } catch {
+    return;
+  }
+}
+
+function releaseOrientation() {
+  try {
+    (window.screen as LockableScreen).orientation?.unlock?.();
+  } catch {
+    return;
+  }
+}
+
+export function useRoundDisplay() {
+  const sessionRef = useRef<DisplaySession | null>(null);
+  const fullscreenRequestRef = useRef<Promise<void> | null>(null);
+  const ownsFullscreenRef = useRef(false);
+  const ownsOrientationRef = useRef(false);
+
+  const releaseDisplay = useCallback(async () => {
+    if (sessionRef.current?.active) {
       return;
     }
-    try {
-      const sentinel = await (navigator as WakeLockNavigator).wakeLock?.request("screen") ?? null;
-      wakeLockRef.current = sentinel;
-      sentinel?.addEventListener?.("release", () => {
-        if (wakeLockRef.current === sentinel) {
-          wakeLockRef.current = null;
+    if (ownsOrientationRef.current) {
+      ownsOrientationRef.current = false;
+      releaseOrientation();
+    }
+    if (ownsFullscreenRef.current) {
+      ownsFullscreenRef.current = false;
+      if (document.fullscreenElement === document.documentElement) {
+        try {
+          await document.exitFullscreen?.();
+        } catch {
+          // The browser still provides its own fullscreen exit controls.
         }
-      });
-    } catch {
-      wakeLockRef.current = null;
+      }
     }
   }, []);
 
-  const engage = useCallback(async (fullscreen: boolean) => {
-    activeRef.current = true;
-    if (fullscreen && !document.fullscreenElement) {
+  const requestWakeLock = useCallback((session: DisplaySession): Promise<void> => {
+    if (!session.active || (session.wakeLock && !session.wakeLock.released)) {
+      return Promise.resolve();
+    }
+    if (session.wakeRequest) {
+      return session.wakeRequest;
+    }
+    session.wakeRequest = (async () => {
       try {
-        await document.documentElement.requestFullscreen?.();
+        const sentinel = await (navigator as WakeLockNavigator).wakeLock?.request("screen") ?? null;
+        if (!session.active || sessionRef.current !== session) {
+          await releaseWakeLock(sentinel);
+          return;
+        }
+        session.wakeLock = sentinel;
+        sentinel?.addEventListener?.("release", () => {
+          if (session.wakeLock === sentinel) {
+            session.wakeLock = null;
+          }
+        });
       } catch {
-        // Fullscreen is a progressive enhancement and can be denied by the browser.
+        return;
       }
+    })().finally(() => {
+      session.wakeRequest = null;
+    });
+    return session.wakeRequest;
+  }, []);
+
+  const engage = useCallback((fullscreen: boolean): Promise<void> => {
+    const current = sessionRef.current;
+    if (current?.active) {
+      return current.engageRequest ?? requestWakeLock(current);
     }
-    await requestWakeLock();
-    try {
-      await (window.screen as LockableScreen).orientation?.lock?.("landscape");
-    } catch {
-      // Orientation lock is commonly limited to fullscreen or installed PWAs.
-    }
-  }, [requestWakeLock]);
+    const session: DisplaySession = {
+      active: true,
+      wakeLock: null,
+      wakeRequest: null,
+      engageRequest: null,
+    };
+    sessionRef.current = session;
+    session.engageRequest = (async () => {
+      if (fullscreen && !document.fullscreenElement && !fullscreenRequestRef.current) {
+        fullscreenRequestRef.current = (async () => {
+          try {
+            await document.documentElement.requestFullscreen?.();
+            ownsFullscreenRef.current = document.fullscreenElement === document.documentElement;
+          } catch {
+            return;
+          }
+        })().finally(() => {
+          fullscreenRequestRef.current = null;
+        });
+      }
+      await fullscreenRequestRef.current;
+      if (!session.active) {
+        await releaseDisplay();
+        return;
+      }
+      await requestWakeLock(session);
+      if (!session.active) {
+        return;
+      }
+      try {
+        const orientation = (window.screen as LockableScreen).orientation;
+        if (orientation?.lock) {
+          await orientation.lock("landscape");
+          ownsOrientationRef.current = true;
+        }
+      } catch {
+        return;
+      } finally {
+        if (!session.active) {
+          await releaseDisplay();
+        }
+      }
+    })().finally(() => {
+      session.engageRequest = null;
+    });
+    return session.engageRequest;
+  }, [releaseDisplay, requestWakeLock]);
 
   const release = useCallback(async () => {
-    activeRef.current = false;
-    try {
-      await wakeLockRef.current?.release();
-    } catch {
-      // The operating system may already have released the lock.
+    const session = sessionRef.current;
+    sessionRef.current = null;
+    if (session) {
+      session.active = false;
+      const sentinel = session.wakeLock;
+      session.wakeLock = null;
+      await releaseWakeLock(sentinel);
     }
-    wakeLockRef.current = null;
-    try {
-      (window.screen as LockableScreen).orientation?.unlock?.();
-    } catch {
-      // Unlock is best-effort.
-    }
-    if (document.fullscreenElement) {
-      try {
-        await document.exitFullscreen?.();
-      } catch {
-        // The player can still leave fullscreen through browser controls.
-      }
-    }
-  }, []);
+    await releaseDisplay();
+  }, [releaseDisplay]);
 
   useEffect(() => {
     const refresh = () => {
-      if (activeRef.current && document.visibilityState === "visible") {
-        void requestWakeLock();
+      const session = sessionRef.current;
+      if (session?.active && document.visibilityState === "visible") {
+        void requestWakeLock(session);
       }
     };
     document.addEventListener("visibilitychange", refresh);
-    return () => document.removeEventListener("visibilitychange", refresh);
-  }, [requestWakeLock]);
-
-  useEffect(() => () => {
-    void wakeLockRef.current?.release();
-  }, []);
+    return () => {
+      document.removeEventListener("visibilitychange", refresh);
+      void release();
+    };
+  }, [release, requestWakeLock]);
 
   return { engage, release };
 }

@@ -1,11 +1,13 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { playOutcomeSound } from "../services/audio";
+import { playCue } from "../services/audio";
 import type { Deck, RoundSettings } from "../types";
-import { GameScreen, shuffleCards } from "./GameScreen";
+import { GameScreen } from "./GameScreen";
+import { shuffleCards } from "../services/dealCards";
 
-vi.mock("../services/audio", () => ({
-  playOutcomeSound: vi.fn(),
+vi.mock("../services/audio", async (load) => ({
+  ...await load<typeof import("../services/audio")>(),
+  playCue: vi.fn(),
 }));
 
 const deck: Deck = {
@@ -33,7 +35,7 @@ const settings: RoundSettings = {
 
 describe("GameScreen", () => {
   beforeEach(() => {
-    vi.mocked(playOutcomeSound).mockClear();
+    vi.mocked(playCue).mockClear();
   });
 
   it("shows a visible clue below the title without revealing a hint", () => {
@@ -52,6 +54,33 @@ describe("GameScreen", () => {
     expect(screen.queryByRole("button", { name: "Reveal Hint" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Pause" }));
     expect(screen.queryByText("One of your five senses.")).not.toBeInTheDocument();
+  });
+
+  it("updates the same live region and scrolls a new card or pause menu back into view", () => {
+    render(
+      <GameScreen
+        deck={{ ...deck, cards: [...deck.cards, { id: "next", prompt: "A change in speed" }] }}
+        settings={settings}
+        motionStatus="off"
+        motionAction={null}
+        onRoundEnd={vi.fn()}
+        onQuit={vi.fn()}
+      />,
+    );
+
+    const prompt = screen.getByRole("heading");
+    const first = prompt.textContent;
+    const live = prompt.closest<HTMLElement>('[aria-live="polite"]')!;
+    live.scrollTop = 50;
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(live).toContainElement(screen.getByRole("heading", { name: "Round Paused" }));
+    expect(live.scrollTop).toBe(0);
+    fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+    live.scrollTop = 50;
+    fireEvent.click(screen.getByRole("button", { name: "Pass" }));
+    expect(screen.getByRole("heading").textContent).not.toBe(first);
+    expect(live).toContainElement(screen.getByRole("heading"));
+    expect(live.scrollTop).toBe(0);
   });
 
   it("creates a fresh randomized card order for every round", () => {
@@ -93,8 +122,9 @@ describe("GameScreen", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /correct/i }));
     expect(screen.getByRole("status")).toHaveTextContent("Correct!");
+    expect(screen.getByRole("button", { name: "Correct" })).toHaveAttribute("aria-disabled", "true");
     expect(screen.getByRole("status")).toHaveClass("feedback-flash--correct");
-    expect(playOutcomeSound).toHaveBeenCalledWith("correct");
+    expect(playCue).toHaveBeenCalledWith("correct");
     act(() => vi.advanceTimersByTime(500));
 
     expect(onRoundEnd).toHaveBeenCalledTimes(1);
@@ -119,10 +149,11 @@ describe("GameScreen", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /reveal hint/i }));
     expect(screen.getByText(/hint:/i)).toHaveTextContent("Force");
+    expect(screen.getByRole("region", { name: "Current card" })).toHaveFocus();
     fireEvent.keyDown(window, { key: "ArrowLeft" });
     expect(screen.getByRole("status")).toHaveTextContent("Pass");
     expect(screen.getByRole("status")).toHaveClass("feedback-flash--pass");
-    expect(playOutcomeSound).toHaveBeenCalledWith("pass");
+    expect(playCue).toHaveBeenCalledWith("pass");
     act(() => vi.advanceTimersByTime(500));
 
     expect(onRoundEnd.mock.calls[0][0].passedCards).toEqual([deck.cards[0]]);
@@ -176,7 +207,7 @@ describe("GameScreen", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: /correct/i }));
-    expect(playOutcomeSound).not.toHaveBeenCalled();
+    expect(playCue).not.toHaveBeenCalled();
   });
 
   it("hides fallback buttons for active motion until the menu is opened", () => {
@@ -212,7 +243,7 @@ describe("GameScreen", () => {
     );
 
     fireEvent.click(screen.getByRole("button", { name: "Pause" }));
-    expect(screen.getByText("Round Paused")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Round Paused" })).toBeVisible();
     expect(screen.queryByRole("region", { name: "Card Actions" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Quit Round" }));
     expect(onQuit).toHaveBeenCalledTimes(1);
@@ -242,4 +273,99 @@ describe("GameScreen", () => {
 
     expect(screen.getByRole("heading")).toHaveClass("game-card__prompt--extra-long");
   });
+});
+
+describe("round invariants", () => {
+  it("never loses or duplicates a card during shuffle", () => {
+    for (let length = 0; length <= 500; length += 5) {
+      const cards = Array.from({ length }, (_, id) => id);
+      const shuffled = shuffleCards(cards);
+      expect(shuffled.sort((a, b) => a - b)).toEqual(cards);
+      expect(new Set(shuffled).size).toBe(length);
+    }
+  });
+
+  it("ignores auto-repeat and stops exactly at the pass limit during cycling", () => {
+    vi.useFakeTimers();
+    try {
+      const finish = vi.fn();
+      render(<GameScreen deck={deck} settings={{ ...settings, cycleDeck: true, passLimit: 3 }}
+        motionStatus="off" motionAction={null} onRoundEnd={finish} onQuit={vi.fn()} />);
+      for (let index = 0; index < 3; index++) {
+        fireEvent.keyDown(window, { key: "ArrowRight", repeat: true });
+        fireEvent.keyDown(window, { key: "ArrowLeft" });
+        fireEvent.click(screen.getByRole("button", { name: "Correct" }));
+        act(() => vi.advanceTimersByTime(500));
+      }
+      act(() => vi.advanceTimersByTime(30000));
+      expect(finish).toHaveBeenCalledOnce();
+      expect(finish.mock.calls[0][0]).toMatchObject({
+        correctCards: [],
+        passedCards: [deck.cards[0], deck.cards[0], deck.cards[0]],
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("avoids repeating the boundary card across shuffles when there is a choice", () => {
+    vi.useFakeTimers();
+    const random = vi.spyOn(Math, "random").mockReturnValueOnce(0).mockReturnValue(0.99);
+    try {
+      render(<GameScreen deck={{ ...deck, cards: [...deck.cards, { id: "new", prompt: "Second" }] }}
+        settings={{ ...settings, cycleDeck: true }} motionStatus="off" motionAction={null}
+        onRoundEnd={vi.fn()} onQuit={vi.fn()} />);
+      for (let index = 0; index < 5; index++) {
+        const prompt = screen.getByRole("heading").textContent;
+        fireEvent.keyDown(window, { key: "ArrowRight" });
+        act(() => vi.advanceTimersByTime(500));
+        expect(screen.getByRole("heading").textContent).not.toBe(prompt);
+      }
+    } finally {
+      random.mockRestore();
+      vi.useRealTimers();
+    }
+  });
+});
+
+it("can undo a score and pass across a shuffle without losing the current card", () => {
+  vi.useFakeTimers();
+  try {
+    const finish = vi.fn();
+    render(<GameScreen deck={{ ...deck, cards: [...deck.cards, { id: "b", prompt: "Other" }] }}
+      settings={{ ...settings, cycleDeck: true }} motionStatus="off" motionAction={null}
+      onRoundEnd={finish} onQuit={vi.fn()} />);
+    const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
+    const prompt = () => screen.getByRole("heading").textContent;
+    const score = (name: string) => { click(name); act(() => vi.advanceTimersByTime(500)); };
+    const first = prompt();
+    score("Correct");
+    const second = prompt();
+    score("Pass");
+    const third = prompt();
+    click("Pause");
+    expect(screen.getByRole("button", { name: "Resume" })).toHaveFocus();
+    const undo = screen.getByRole("button", { name: "Undo last" });
+    undo.focus();
+    click("Undo last");
+    expect(undo).toHaveFocus();
+    click("Undo last");
+    expect(screen.getByRole("button", { name: "Resume" })).toHaveFocus();
+    expect(screen.queryByRole("button", { name: "Undo last" })).not.toBeInTheDocument();
+    click("Resume");
+    expect(screen.getByRole("button", { name: "Pause" })).toHaveFocus();
+    expect(prompt()).toBe(first);
+    score("Pass");
+    expect(prompt()).toBe(second);
+    score("Correct");
+    expect(prompt()).toBe(third);
+    act(() => vi.advanceTimersByTime(30000));
+    expect(finish).toHaveBeenCalledOnce();
+    expect(finish.mock.calls[0][0].outcomes).toMatchObject([
+      { card: { prompt: first }, outcome: "pass" },
+      { card: { prompt: second }, outcome: "correct" },
+    ]);
+  } finally {
+    vi.useRealTimers();
+  }
 });

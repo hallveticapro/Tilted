@@ -77,3 +77,14 @@ describe("builtInDecks", () => {
     );
   });
 });
+
+it("has no repeated prompts within a deck and no clue containing its own answer", () => {
+  const normalize = (text: string) => text.trim().normalize("NFKC").toLowerCase().replace(/\s+/g, " ");
+  for (const deck of builtInDecks) {
+    const prompts = deck.cards.map(({ prompt }) => normalize(prompt));
+    expect(new Set(prompts).size, deck.name).toBe(prompts.length);
+    for (const { id, prompt, clue } of deck.cards) {
+      if (clue) expect(normalize(clue), id).not.toContain(normalize(prompt));
+    }
+  }
+});

@@ -1,11 +1,17 @@
-import { useState } from "react";
+import { useState, type MouseEvent } from "react";
 import type { Deck, RoundSettings } from "../types";
+import { getRoundCards, tiltThresholds } from "../services/roundSettings";
+import { playCue, primeAudio, setVolume } from "../services/audio";
+import { CardFilters } from "./CardFilters";
+import { Icon } from "./Icon";
+import "../styles/setup.css";
 import { ScreenLayout } from "./ScreenLayout";
 
 interface RoundSetupScreenProps {
   deck: Deck;
   settings: RoundSettings;
   motionError: string | null;
+  requestingPermission?: boolean;
   onSettingsChange: (settings: RoundSettings) => void;
   onStartRound: () => void;
   onContinueWithoutMotion: () => void;
@@ -14,16 +20,11 @@ interface RoundSetupScreenProps {
 }
 
 const durations: RoundSettings["durationSeconds"][] = [30, 60, 90, 120];
-const thresholds: Record<RoundSettings["sensitivityPreset"], number> = {
-  gentle: 32,
-  standard: 40,
-  deliberate: 48,
-};
-
 export function RoundSetupScreen({
   deck,
   settings,
   motionError,
+  requestingPermission,
   onSettingsChange,
   onStartRound,
   onContinueWithoutMotion,
@@ -31,25 +32,31 @@ export function RoundSetupScreen({
   onTestMotion,
 }: RoundSetupScreenProps) {
   const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
+  const [audioUnavailable, setAudioUnavailable] = useState(false);
+  const previewSound = async (event: MouseEvent<HTMLButtonElement>) => {
+    const button = event.currentTarget;
+    setVolume(settings.soundVolume ?? 75);
+    const ready = await primeAudio();
+    if (!button.isConnected || button.disabled) return;
+    setAudioUnavailable(!ready);
+    if (ready) playCue("preview");
+  };
   const update = (partial: Partial<RoundSettings>) =>
     onSettingsChange({ ...settings, ...partial });
-  const subcategories = Array.from(
-    new Set(deck.cards.map(({ category }) => category).filter((category): category is string => Boolean(category))),
-  );
-  const eligibleCardCount = deck.cards.filter(
-    (card) =>
-      (settings.difficultyFilter === "all" || card.difficulty === settings.difficultyFilter) &&
-      (!settings.subcategoryFilter || card.category === settings.subcategoryFilter),
-  ).length;
+  const filtered = settings.difficultyFilter !== "all" || Boolean(settings.subcategoryFilter);
+  const eligibleCardCount = filtered ? getRoundCards(deck, settings).length : deck.cards.length;
+  const resetFilters = () => update({ difficultyFilter: "all", subcategoryFilter: "" });
+  const tiltOn = settings.gameplayStyle === "forehead" && settings.motionEnabled;
 
   return (
     <ScreenLayout
       title="Round Setup"
       eyebrow={deck.name}
       compact
+      className="round-setup"
       actions={
         <button className="button button--ghost" type="button" onClick={onChooseDeck}>
-          Change Deck
+          <Icon name="back" /> Change Deck
         </button>
       }
     >
@@ -58,26 +65,34 @@ export function RoundSetupScreen({
           <h2>Play Style</h2>
           <div className="segmented-control segmented-control--two" role="group" aria-label="Play Style">
             <button
-              className={settings.gameplayStyle === "forehead" && settings.motionEnabled ? "is-selected" : ""}
+              aria-pressed={tiltOn}
+              className={tiltOn ? "is-selected" : ""}
               type="button"
               onClick={() => update({ gameplayStyle: "forehead", motionEnabled: true })}
             >
-              Tilt On
+              <Icon name="phone" /> Tilt On
             </button>
             <button
-              className={settings.gameplayStyle === "review" || !settings.motionEnabled ? "is-selected" : ""}
+              aria-pressed={!tiltOn}
+              className={!tiltOn ? "is-selected" : ""}
               type="button"
               onClick={() => update({ gameplayStyle: "review", motionEnabled: false })}
             >
-              Tilt Off
+              <Icon name="tap" /> Tilt Off
             </button>
           </div>
+          <p className="style-guide">
+            {tiltOn
+              ? settings.reverseTilt ? "Tilt up for Correct, down to Pass." : "Tilt down for Correct, up to Pass."
+              : "Tap Pass or Correct, or use the left and right arrow keys."}
+          </p>
         </div>
         <div>
           <h2>Round Length</h2>
           <div className="segmented-control" role="group" aria-label="Round Length">
             {durations.map((duration) => (
               <button
+                aria-pressed={settings.durationSeconds === duration}
                 className={settings.durationSeconds === duration ? "is-selected" : ""}
                 key={duration}
                 type="button"
@@ -88,30 +103,20 @@ export function RoundSetupScreen({
             ))}
           </div>
         </div>
-        <label className="toggle-row">
-          <span>
+        <div className="feedback-toggles">
+          <label className="toggle-row">
+            <Icon name={settings.soundEnabled ? "sound" : "mute"} />
             <strong>Sound Effects</strong>
-            <small>Play distinct cues for correct answers and passes.</small>
-          </span>
-          <input
-            aria-label="Use Sound Effects"
-            type="checkbox"
-            checked={settings.soundEnabled}
-            onChange={(event) => update({ soundEnabled: event.target.checked })}
-          />
-        </label>
-        <label className="toggle-row">
-          <span>
+            <input aria-label="Use Sound Effects" type="checkbox" checked={settings.soundEnabled}
+              onChange={(event) => update({ soundEnabled: event.target.checked })} />
+          </label>
+          <label className="toggle-row">
+            <Icon name="vibrate" />
             <strong>Vibration</strong>
-            <small>Use short haptic feedback when this device supports it.</small>
-          </span>
-          <input
-            aria-label="Use Vibration"
-            type="checkbox"
-            checked={settings.vibrationEnabled}
-            onChange={(event) => update({ vibrationEnabled: event.target.checked })}
-          />
-        </label>
+            <input aria-label="Use Vibration" type="checkbox" checked={settings.vibrationEnabled}
+              onChange={(event) => update({ vibrationEnabled: event.target.checked })} />
+          </label>
+        </div>
 
         <button
           className="advanced-settings-toggle"
@@ -120,19 +125,40 @@ export function RoundSetupScreen({
           aria-controls="advanced-round-settings"
           onClick={() => setShowAdvancedSettings((current) => !current)}
         >
-          <span>Advanced Settings</span>
-          <strong aria-hidden="true">{showAdvancedSettings ? "-" : "+"}</strong>
+          <Icon name="tune" /> Advanced Settings
+          <Icon name={showAdvancedSettings ? "less" : "add"} />
         </button>
 
         {showAdvancedSettings && (
           <section className="advanced-settings-panel stack" id="advanced-round-settings">
-            {settings.gameplayStyle === "forehead" && settings.motionEnabled && (
+            <section className="setup-audio">
+              <h2>Round Audio</h2>
+              <label className="toggle-row">
+                <span><strong>Background Music</strong>
+                  <small>{settings.soundEnabled ? "A quiet beat while the clock runs." : "Turn on Sound Effects to hear music and cues."}</small>
+                </span>
+                <input type="checkbox" aria-label="Background Music" disabled={!settings.soundEnabled}
+                  checked={settings.musicEnabled ?? false} onChange={(event) => update({ musicEnabled: event.target.checked })} />
+              </label>
+              <div className="volume-control">
+                <label>
+                  <span className="field-label">Volume · {settings.soundVolume ?? 75}%</span>
+                  <input type="range" min="5" max="100" step="5" aria-label="Volume"
+                    aria-valuetext={`${settings.soundVolume ?? 75}%`} disabled={!settings.soundEnabled}
+                    value={settings.soundVolume ?? 75} onChange={(event) => update({ soundVolume: event.target.valueAsNumber })} />
+                </label>
+                <button className="button button--small" type="button" disabled={!settings.soundEnabled} onClick={previewSound}>
+                  <Icon name="sound" /> Test sound
+                </button>
+              </div>
+              {audioUnavailable && <p role="status" className="notice notice--warning">This browser blocked audio. You can keep playing with visual cues.</p>}
+            </section>
+            {tiltOn && (
               <p className="muted motion-start-note">
-                Motion access will be requested when you start. During play, tilt down for
-                Correct and up to Pass.
+                Motion access will be requested when you start. Try a practice tilt to check your directions.
               </p>
             )}
-            {settings.gameplayStyle === "forehead" && settings.motionEnabled && (
+            {tiltOn && (
               <label className="toggle-row">
                 <span>
                   <strong>Reverse Tilt Directions</strong>
@@ -146,7 +172,7 @@ export function RoundSetupScreen({
                 />
               </label>
             )}
-            {settings.gameplayStyle === "forehead" && settings.motionEnabled && (
+            {tiltOn && (
               <button className="button button--secondary" type="button" onClick={onTestMotion}>
                 Test Motion Controls
               </button>
@@ -163,16 +189,17 @@ export function RoundSetupScreen({
                 onChange={(event) => update({ fullscreenEnabled: event.target.checked })}
               />
             </label>
-            {settings.gameplayStyle === "forehead" && settings.motionEnabled && (
+            {tiltOn && (
               <div>
                 <h2>Tilt Sensitivity</h2>
                 <div className="segmented-control segmented-control--three" role="group" aria-label="Tilt Sensitivity">
-                  {(Object.keys(thresholds) as RoundSettings["sensitivityPreset"][]).map((preset) => (
+                  {(Object.keys(tiltThresholds) as RoundSettings["sensitivityPreset"][]).map((preset) => (
                     <button
+                      aria-pressed={settings.sensitivityPreset === preset}
                       className={settings.sensitivityPreset === preset ? "is-selected" : ""}
                       key={preset}
                       type="button"
-                      onClick={() => update({ sensitivityPreset: preset, tiltThreshold: thresholds[preset] })}
+                      onClick={() => update({ sensitivityPreset: preset, tiltThreshold: tiltThresholds[preset] })}
                     >
                       {preset[0].toUpperCase() + preset.slice(1)}
                     </button>
@@ -180,31 +207,7 @@ export function RoundSetupScreen({
                 </div>
               </div>
             )}
-            <div>
-              <h2>Card Filters</h2>
-              <div className="setup-grid">
-                <label>
-                  <span className="field-label">Difficulty</span>
-                  <select
-                    value={settings.difficultyFilter}
-                    onChange={(event) => update({ difficultyFilter: event.target.value as RoundSettings["difficultyFilter"] })}
-                  >
-                    <option value="all">All Difficulties</option>
-                    <option value="easy">Easy</option>
-                    <option value="medium">Medium</option>
-                    <option value="hard">Hard</option>
-                  </select>
-                </label>
-                <label>
-                  <span className="field-label">Subcategory</span>
-                  <select value={settings.subcategoryFilter} onChange={(event) => update({ subcategoryFilter: event.target.value })}>
-                    <option value="">All Subcategories</option>
-                    {subcategories.map((category) => <option key={category}>{category}</option>)}
-                  </select>
-                </label>
-              </div>
-              <p className="muted setup-note">{eligibleCardCount} matching cards available.</p>
-            </div>
+            <CardFilters deck={deck} settings={settings} onChange={update} />
             <label className="toggle-row">
               <span>
                 <strong>Cycle Cards If Needed</strong>
@@ -229,23 +232,27 @@ export function RoundSetupScreen({
           </section>
         )}
 
-        {eligibleCardCount === 0 && (
-          <p className="notice notice--warning">
-            No cards match the current filters. Open Advanced Settings to change them.
-          </p>
+        {filtered && (
+          <div className={eligibleCardCount ? "filter-summary" : "notice notice--warning filter-summary"}>
+            <p role={eligibleCardCount ? "status" : "alert"}>
+              {eligibleCardCount ? `${eligibleCardCount} of ${deck.cards.length} cards` : "No cards match the current filters."}
+              {eligibleCardCount > 0 && <small>{[settings.difficultyFilter !== "all" && settings.difficultyFilter, settings.subcategoryFilter].filter(Boolean).join(" · ")}</small>}
+            </p>
+            <button type="button" className="button button--small" onClick={resetFilters}>Reset filters</button>
+          </div>
         )}
         {motionError && (
-          <div className="notice notice--warning stack">
+          <div className="notice notice--warning stack" role="alert">
             <p>{motionError}</p>
             {settings.motionEnabled && (
-              <button className="button button--secondary" type="button" onClick={onContinueWithoutMotion}>
+              <button className="button button--secondary" type="button" disabled={eligibleCardCount === 0} onClick={onContinueWithoutMotion}>
                 Continue With Buttons
               </button>
             )}
           </div>
         )}
-        <button className="button button--primary button--large" type="button" disabled={eligibleCardCount === 0} onClick={onStartRound}>
-          Start Round
+        <button className="button button--primary button--large" type="button" disabled={eligibleCardCount === 0 || requestingPermission} onClick={onStartRound}>
+          <Icon name="play" />{requestingPermission ? "Waiting for permission…" : "Start Round"}
         </button>
       </section>
     </ScreenLayout>

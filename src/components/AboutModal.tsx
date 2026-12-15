@@ -1,7 +1,10 @@
-import { useEffect, useRef } from "react";
+import { useDialogFocus } from "../hooks/useDialogFocus";
+import mascot from "../assets/mascot.svg";
+import { Icon } from "./Icon";
 
 interface AboutModalProps {
   onClose: () => void;
+  offlineReady?: boolean;
 }
 
 const socialLinks = [
@@ -31,44 +34,8 @@ const socialLinks = [
   },
 ];
 
-export function AboutModal({ onClose }: AboutModalProps) {
-  const dialogRef = useRef<HTMLElement>(null);
-  const closeRef = useRef<HTMLButtonElement>(null);
-
-  useEffect(() => {
-    const previousFocus = document.activeElement as HTMLElement | null;
-    const previousOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    closeRef.current?.focus();
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        onClose();
-      } else if (event.key === "Tab") {
-        const focusable = dialogRef.current?.querySelectorAll<HTMLElement>(
-          'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-        );
-        if (!focusable || focusable.length === 0) {
-          return;
-        }
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (event.shiftKey && document.activeElement === first) {
-          event.preventDefault();
-          last.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-          event.preventDefault();
-          first.focus();
-        }
-      }
-    };
-
-    window.addEventListener("keydown", closeOnEscape);
-    return () => {
-      window.removeEventListener("keydown", closeOnEscape);
-      document.body.style.overflow = previousOverflow;
-      previousFocus?.focus();
-    };
-  }, [onClose]);
+export function AboutModal({ onClose, offlineReady }: AboutModalProps) {
+  const { dialogRef, initialFocus } = useDialogFocus(onClose);
 
   return (
     <div
@@ -88,23 +55,23 @@ export function AboutModal({ onClose }: AboutModalProps) {
         aria-labelledby="about-tilted-title"
         aria-describedby="about-tilted-description"
       >
-        <button ref={closeRef} className="modal-close" type="button" aria-label="Close About Tilted" onClick={onClose}>
-          ×
+        <button ref={initialFocus} className="modal-close" type="button" aria-label="Close About Tilted" onClick={onClose}>
+          <Icon name="close" />
         </button>
-        <img className="about-modal__logo" src="./assets/tilted-logo.png" alt="Tilted" />
+        <img className="about-modal__logo" src={mascot} alt="" />
         <div className="about-modal__content">
           <div>
             <p className="eyebrow">About the game</p>
             <h2 id="about-tilted-title">About Tilted</h2>
             <p id="about-tilted-description">
-              Tilted is a quick, mobile-friendly team guessing game built for classrooms,
-              parties, and any group that wants an easy round of clue-giving fun.
+              A guessing game for classrooms and parties. Pick a deck, give clues and see how many you can get right.
             </p>
             <p>
-              It was created to give educators a simple review game that works from a phone,
-              includes classroom-friendly decks, and still makes it easy to build custom
-              categories for the next lesson.
+              Custom decks and round history stay in this browser. To take your decks to another device, export them from Deck Workshop.
             </p>
+            {offlineReady && (
+              <p className="about-modal__offline"><Icon name="check" /> Ready to play offline</p>
+            )}
           </div>
 
           <section className="about-modal__support" aria-labelledby="support-title">

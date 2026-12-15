@@ -201,3 +201,87 @@ describe("useMotionControls", () => {
     expect(result.current.error).toContain("Touch controls still work");
   });
 });
+
+describe("motion sampling lifecycle", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+    Object.defineProperty(window, "DeviceOrientationEvent", { configurable: true, value: class DeviceOrientationEvent {} });
+    Object.defineProperty(window, "DeviceMotionEvent", { configurable: true, value: class DeviceMotionEvent {} });
+  });
+  afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
+
+  it("stops sampling while inactive and preserves granted permission", async () => {
+    const { result, rerender } = renderHook(({ listening }) => useMotionControls({ enabled: true, reverseTilt: false, listening, publishSamples: true }), { initialProps: { listening: true } });
+    await act(async () => { await result.current.requestPermission(); });
+    calibrate(result);
+    rerender({ listening: false });
+    sendSteadyTilt(140);
+    expect(result.current.currentSample).toBeNull();
+    expect(result.current.lastAction).toBeNull();
+    expect(result.current.permission).toBe("granted");
+    expect(result.current.status).toBe("off");
+    rerender({ listening: true });
+    sendSteadyTilt(140);
+    expect(result.current.lastAction).toBeNull();
+    sendSteadyTilt(90);
+    sendSteadyTilt(140);
+    expect(result.current.lastAction).toMatchObject({ id: 1, outcome: "correct" });
+  });
+
+  it("ignores nonfinite device samples without poisoning later calibration", async () => {
+    const { result } = renderHook(() => useMotionControls({ enabled: true, reverseTilt: false }));
+    await act(async () => { await result.current.requestPermission(); });
+    act(() => result.current.startCalibration());
+    act(() => sendOrientation(Number.NaN));
+    act(() => sendOrientation(90, Number.POSITIVE_INFINITY));
+    act(() => sendOrientation(90));
+    let success = false;
+    act(() => { success = result.current.finishCalibration(); });
+    expect(success).toBe(true);
+    expect(result.current.baseline?.axisValue).toBeCloseTo(0);
+    sendSteadyTilt(140);
+    expect(result.current.lastAction).toMatchObject({ outcome: "correct" });
+  });
+
+  it("does not reuse an old sample after an inactive screen", async () => {
+    const { result, rerender } = renderHook(({ listening }) => useMotionControls({ enabled: true, reverseTilt: false, listening }), { initialProps: { listening: true } });
+    await act(async () => { await result.current.requestPermission(); });
+    act(() => sendOrientation(90));
+    rerender({ listening: false });
+    rerender({ listening: true });
+    act(() => result.current.startCalibration());
+    let success = true;
+    act(() => { success = result.current.finishCalibration(); });
+    expect(success).toBe(false);
+    expect(result.current.baseline).toBeNull();
+  });
+
+  it("calibrates after the player skips forehead movement detection", async () => {
+    const { result } = renderHook(() => useMotionControls({ enabled: true, reverseTilt: false }));
+    await act(async () => { await result.current.requestPermission(); });
+    act(() => result.current.beginForeheadSetup());
+    act(() => result.current.startCalibration());
+    sendSteadyTilt(90);
+    let success = false;
+    act(() => { success = result.current.finishCalibration(); });
+    expect(success).toBe(true);
+    expect(result.current.status).toBe("calibrated");
+    sendSteadyTilt(140);
+    expect(result.current.lastAction).toMatchObject({ outcome: "correct" });
+  });
+
+  it.each([false, true])("requires sustained threshold crossing with reverse mode %s", async (reverseTilt) => {
+    const { result } = renderHook(() => useMotionControls({ enabled: true, reverseTilt, smoothingFactor: 1, threshold: 40 }));
+    await act(async () => { await result.current.requestPermission(); });
+    calibrate(result);
+    for (let index = 0; index < 20; index += 1) {
+      act(() => { sendOrientation(index % 2 ? 129 : 131); vi.advanceTimersByTime(20); });
+    }
+    expect(result.current.lastAction).toBeNull();
+    sendSteadyTilt(131);
+    expect(result.current.lastAction).toMatchObject({ id: 1, outcome: reverseTilt ? "pass" : "correct" });
+    act(() => vi.advanceTimersByTime(2000));
+    sendSteadyTilt(131);
+    expect(result.current.lastAction?.id).toBe(1);
+  });
+});

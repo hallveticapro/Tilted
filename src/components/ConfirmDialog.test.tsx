@@ -87,4 +87,22 @@ describe("ConfirmDialog", () => {
 
     expect(opener).toHaveFocus();
   });
+
+  it("preserves the active choice and calls the latest handler through background changes", () => {
+    const original = vi.fn();
+    const latest = vi.fn();
+    const props = { title: "Clear history?", description: "All rounds", confirmLabel: "Clear", onConfirm: vi.fn() };
+    const { rerender } = render(<ConfirmDialog {...props} onCancel={original} />);
+    const confirm = screen.getByRole("button", { name: "Clear" });
+    confirm.focus();
+    rerender(<ConfirmDialog {...props} onCancel={latest} escapeDismiss={false} />);
+    expect(confirm).toHaveFocus();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(latest).not.toHaveBeenCalled();
+    rerender(<ConfirmDialog {...props} onCancel={latest} />);
+    expect(confirm).toHaveFocus();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(latest).toHaveBeenCalledTimes(1);
+    expect(original).not.toHaveBeenCalled();
+  });
 });

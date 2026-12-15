@@ -50,9 +50,9 @@ Motion controls are optional. Touch buttons and keyboard shortcuts are always av
 
 ## Features
 
-- More than 70 built-in decks organized into browsable categories.
-- At least 50 shuffled cards in every built-in deck.
-- Fresh Fisher-Yates shuffle at the start of every round.
+- 3,900 built-in cards across 79 decks in 11 categories.
+- Shuffled rounds that favor less-played cards during a team game.
+- Undo the last guess from Pause, review a round, or practice the cards you missed.
 - Local team games with optional player rosters, automatic turn rotation, and cumulative
   scoreboards.
 - Privacy-first recent-round history, deck best scores, and anonymous CSV exports.
@@ -61,11 +61,11 @@ Motion controls are optional. Touch buttons and keyboard shortcuts are always av
 - Portrait-orientation reminder before a round starts.
 - Progressive-enhancement wake lock, fullscreen, and best-effort landscape locking.
 - Touch controls and keyboard shortcuts as reliable fallbacks.
-- Correct and Pass screen flashes, audio cues, and optional haptic feedback.
-- Persistent sound, vibration, and reverse-direction preferences.
+- Correct and Pass feedback with words, icons, sound, and optional vibration.
+- Optional round music, volume controls, and a sound check in **Advanced Settings**.
 - Deck search, favorites, recently played labels, random selection, classroom-safe filtering,
   mixed-category play, and optional per-round card filters.
-- A button-controlled teacher review style that skips forehead calibration.
+- **Tilt Off** for touch, keyboard, or projector-led classroom review.
 - Local custom deck creation, editing, copy, pasted-line and CSV import, whole-library backup,
   JSON import/export, URL sharing, bulk edits, and card reordering.
 - Recovery download when malformed custom-deck storage is detected.
@@ -125,6 +125,16 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
+To check all three browser engines, install the remaining Playwright browsers and enable the
+additional projects. Use `TILTED_E2E_PORT` to change the default preview port of 4173. Each
+run starts its own production preview. The offline test shuts down a separate local origin
+before reopening the game.
+
+```bash
+npx playwright install firefox webkit
+TILTED_CROSS_BROWSER=1 npm run test:e2e -- --workers=1
+```
+
 ## Controls
 
 ### Motion
@@ -137,8 +147,9 @@ The directions can be reversed in round setup.
 
 ### Touch
 
-Button-only rounds show the large Pass, Pause, and Correct buttons. During motion rounds,
-tap the top-right menu button to reveal the optional controls.
+With **Tilt Off**, the Pass, Pause, and Correct buttons stay visible. During a motion
+round, tap the top-right menu button to reveal them. Pause to undo the last guess or quit
+the round. Pause before switching tabs if you want to stop the clock.
 
 ### Keyboard
 
@@ -146,12 +157,25 @@ tap the top-right menu button to reveal the optional controls.
 | --- | --- |
 | `Right Arrow` | Correct |
 | `Left Arrow` | Pass |
-| `Space` | Pause or resume |
+| `Escape` | Pause or resume |
+| `Space` | Pause or resume, or activate a focused button |
+| `Tab` | Move between the card and available controls |
+
+### Sound
+
+Use the speaker on the home screen or beside the score to mute music and cues together.
+During a tilt round, open the controls to see it.
+In **Round Setup**, open **Advanced Settings** to change volume, try **Test Sound**, or
+turn on **Background Music**. The music plays only while the clock runs. Tilted remembers
+these choices on this device. The visual cues also work with sound and vibration off.
 
 ## Motion Controls
 
-Tilted requests motion permission only after the player taps **Start Round**. This keeps the
-request inside the user gesture required by iOS Safari.
+When you choose **Tilt On**, tapping **Start Round** requests motion access. This keeps
+the request inside the user gesture required by iOS Safari.
+
+To check the direction and sensitivity first, open **Advanced Settings** and choose
+**Test Motion Controls**. Enable motion there to try a tilt without starting a timed round.
 
 After permission is granted, move the phone to your forehead. Tilted detects the larger
 movement, shows **Ready?**, and silently calibrates during the three-second countdown. A
@@ -169,13 +193,19 @@ iPhone or enable Auto-rotate on Android.
 
 Choose **Team Game** from the home screen to create two or more teams. Each team can use its
 name as the phone holder, or provide a comma-separated optional roster so Tilted rotates
-players within that team across turns. Choose a total number of rounds or an optional target
-score, then pass the same phone between teams.
+players within that team across turns. The total gives every team one to five turns. A
+target score can end the match early. The final scoreboard recognizes ties, shows the cards
+from each turn, and offers a rematch with a new starter.
 
-Recent completed rounds stay in LocalStorage on that browser origin. **Round History** shows a
-compact local record and can export an anonymous CSV summary. Tilted strips team and player
-identifiers before saving history, so names entered for the active team game are visible during
-that session but are not preserved in the browser's saved history.
+Rosters and live standings stay in memory until the game ends or the tab reloads. Tilted
+keeps up to 100 completed rounds in this browser and removes team and player names before
+saving. Use **Round History** to export an anonymous CSV or open **Review cards** to practice.
+A card returns for practice if its last recorded result was a pass. Practice uses the cards
+recorded in that round, so you can revisit a deck after editing it.
+
+If a save fails, keep the tab open. Retry the save or export the unsaved scores before
+leaving. If a history entry is damaged, download the original before confirming a repair.
+Keep recovery files private because an older file may contain names.
 
 ## Deck Discovery and Round Filters
 
@@ -185,9 +215,10 @@ built-in decks marked as not classroom-safe from deck cards, Surprise Me, and mi
 play while keeping local custom decks visible. Deck cards can show compact subject, age-range,
 and classroom-safe metadata labels, and deck search includes subject, age range, and tags.
 
-Round setup can filter cards by difficulty and subcategory, cycle back through a reshuffled
-deck when a fast team reaches the end, or stop after an optional pass limit. **Teacher review**
-uses visible buttons and skips motion setup for projector-led classroom play.
+Open **Advanced Settings** to filter by difficulty and subcategory. For example, choose
+**4th Grade Science Review** and focus on scientific investigation. Check the matching card
+count before starting. To review as a class, select **Tilt Off** and use the keyboard or the
+buttons. You can also cycle through a reshuffled deck or set a pass limit.
 
 ## Custom Decks
 
@@ -213,7 +244,18 @@ To avoid browser-storage abuse and accidental freezes, imports have practical li
 
 - Up to 100 stored custom decks.
 - Up to 500 cards per deck.
-- Up to 500,000 characters per JSON or pasted-list import.
+- Up to 500,000 characters for a pasted list, CSV, or single-deck JSON.
+- Up to 16 MiB for an uploaded JSON file. Pasted library JSON accepts up to 16,777,216
+  characters. Text limits count UTF-16 code units.
+- Up to 5,242,880 characters for a saved library, subject to browser storage limits.
+
+Use **Export Library** for a backup. On the other device, select **Open JSON File**, check
+the deck name or count, and confirm. Tilted adds copies and keeps existing decks. The file
+picker accepts both a single deck and a whole library. Use it for large single-deck exports
+that exceed the paste limit.
+
+If another tab saves first, export your draft before reopening the workshop. A recovery
+download preserves the original text, even when a damaged file needs manual repair.
 
 ## Run the Checks
 
@@ -222,15 +264,22 @@ Run the same verification commands used by CI:
 ```bash
 npm ci
 npm run typecheck
+npm run lint
 npm test -- --run
 npm run build
 npm run verify:static
-npm audit
+npx playwright install chromium webkit firefox
+TILTED_CROSS_BROWSER=1 npm run test:e2e -- --workers=1
 ```
 
-The pull-request workflow runs type checks, unit tests, the production build, and static-output
-checks. The container-publishing workflow repeats those checks before pushing an image.
-Dependabot checks npm packages, GitHub Actions, and Docker base images weekly.
+CI runs the three browser suites in parallel on separate Ubuntu 24.04 runners.
+The pull-request workflow requires all three and the container smoke test below.
+The publishing workflow repeats type checks, unit tests, build, and static verification
+before pushing an image. Run `npm audit` to check the lockfile between Dependabot updates.
+
+After changing the icon or cover artwork, run `npm run render:brand` with Chromium installed.
+Inspect the generated files before committing. The locally served Lilita One and Nunito
+fonts include their licenses in [public/licenses](./public/licenses).
 
 With Docker running, smoke-test the exact production container locally:
 
@@ -414,16 +463,17 @@ preview image.
 
 ## Install and Offline Support
 
-The production build registers a small service worker that caches the app shell and fills its
-cache with same-origin static assets as they are requested. After the first successful load,
-the core interface and built-in deck bundle remain available during a temporary network loss.
+Open the production site online first. Look in **About Tilted** for **Ready to play offline**
+before disconnecting. The service worker saves the game screens and built-in decks together.
+The game also runs online in browsers that block service workers.
 
-On browsers that expose an install prompt, Tilted offers an **Install app** banner. On iPhone
-or iPad, tap Share and then **Add to Home Screen**. Tilted also displays an offline indicator
-and an update banner when a new service worker is ready. The production build stamps the
-service-worker cache name from the built app shell, so cache revisions change when shell assets
-change; keep `index.html` and `sw.js` uncached at the proxy so browsers can discover updates
-promptly.
+If your browser offers **Install app**, select it on the home screen. On iPhone or iPad,
+tap Share and then **Add to Home Screen**. When an update is ready, finish your round and
+save pending scores before returning home. **Reload update** reloads only the tab that
+requested it. Other tabs can finish their games.
+
+Keep `index.html` and `sw.js` uncached at the proxy so browsers discover changes promptly.
+Only content-hashed files under `assets/build/` should be cached as immutable.
 
 ## Troubleshooting
 

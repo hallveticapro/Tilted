@@ -1,31 +1,38 @@
-import { useCallback, useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
-import { AppScreens } from "./components/AppScreens";
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef, useState, type ReactNode } from "react";
+import { ConfirmDialog } from "./components/ConfirmDialog";
+import { GameDownload, HomeScreen } from "./components/HomeScreen";
 import { PwaBanner } from "./components/PwaBanner";
 import { SharedDeckNotice } from "./components/SharedDeckNotice";
-import { builtInDecks } from "./data/builtInDecks";
-import { useLandscapeOrientation } from "./hooks/useLandscapeOrientation";
+import { getIsPortrait, useLandscapeOrientation } from "./hooks/useLandscapeOrientation";
 import { useMotionControls } from "./hooks/useMotionControls";
 import { useRoundDisplay } from "./hooks/useRoundDisplay";
 import { usePwaStatus } from "./hooks/usePwaStatus";
-import { primeAudio } from "./services/audio";
+import { tiltThresholds } from "./services/roundSettings";
+import { playCue, primeAudio, setVolume } from "./services/audio";
 import {
   appFlowReducer,
   initialAppFlowState,
   type RoundStartDestination,
-  type Screen,
+  type NavigationScreen,
 } from "./services/appFlow";
-import { loadCustomDecks, saveCustomDecks } from "./services/deckStorage";
+import { CUSTOM_DECKS_KEY, loadCustomDecks, openDeckStorage } from "./services/deckStorage";
 import { readSharedDeckFromLocation } from "./services/deckSharing";
-import { addRoundToHistory, clearRoundHistory, loadRoundHistory } from "./services/roundHistory";
-import { addTeamRound, isTeamSessionComplete } from "./services/teamSession";
+import { useRoundHistory } from "./hooks/useRoundHistory";
+import { addTeamRound, createRematch, isTeamSessionComplete } from "./services/teamSession";
 import { canUseBrowserStorage } from "./services/safeStorage";
 import {
+  loadTiltEnabled,
   loadReverseTilt,
   loadClassroomOnly,
   loadFavoriteDecks,
   loadSensitivity,
   loadSoundEffects,
   loadVibration,
+  loadMusic,
+  loadVolume,
+  saveMusic,
+  saveVolume,
+  saveTiltEnabled,
   saveReverseTilt,
   saveClassroomOnly,
   saveFavoriteDecks,
@@ -33,57 +40,124 @@ import {
   saveSoundEffects,
   saveVibration,
 } from "./services/preferences";
-import type { Deck, GameMode, RoundResult, RoundSettings, TeamSession } from "./types";
+import type { Deck, RoundResult, RoundSettings, TeamSession } from "./types";
 
-const DEFAULT_THRESHOLD = 40;
+function LoadFailure({ onGoToScreen }: { onGoToScreen: (screen: NavigationScreen) => void }) {
+  return <GameDownload failed onBack={() => onGoToScreen("home")} />;
+}
 
 function App() {
+  const [AppScreens, setAppScreens] = useState<typeof import("./components/AppScreens").default>();
+  useEffect(() => {
+    async function loadScreens() {
+      try {
+        const screens = await import("./components/AppScreens");
+        setAppScreens(() => screens.default);
+      } catch {
+        setAppScreens(() => LoadFailure);
+      }
+    }
+    void loadScreens();
+  }, []);
   const [flow, dispatchFlow] = useReducer(appFlowReducer, initialAppFlowState);
-  const { screen, pendingStart } = flow;
+  const { screen } = flow;
+  const visibleScreen = screen === "home" || AppScreens ? screen : "loading";
+  useLayoutEffect(() => {
+    const main = document.querySelector("main");
+    if (!main) return;
+    main.tabIndex = -1;
+    main.focus({ preventScroll: true });
+    document.scrollingElement?.scrollTo?.(0, 0);
+  }, [visibleScreen]);
+
   const [customDecks, setCustomDecks] = useState<Deck[]>(() => loadCustomDecks());
+  const [importedDeckId, setImportedDeckId] = useState<string>();
+  const libraryChanged = useRef(false);
+  useEffect(() => {
+    const refresh = () => {
+      if (screen === "home" || screen === "decks") {
+        libraryChanged.current = false;
+        setCustomDecks(loadCustomDecks());
+      } else {
+        libraryChanged.current = true;
+      }
+    };
+    if (libraryChanged.current) refresh();
+    const handleStorage = (event: StorageEvent) => {
+      if (event.key === CUSTOM_DECKS_KEY || event.key === null) refresh();
+    };
+    window.addEventListener("storage", handleStorage);
+    return () => window.removeEventListener("storage", handleStorage);
+  }, [screen]);
   const [virtualDeck, setVirtualDeck] = useState<Deck | null>(null);
   const [favoriteDeckIds, setFavoriteDeckIds] = useState<string[]>(() => loadFavoriteDecks());
   const [classroomOnly, setClassroomOnly] = useState(() => loadClassroomOnly());
   const [storageAvailable] = useState(() => canUseBrowserStorage());
-  const [selectedDeckId, setSelectedDeckId] = useState(builtInDecks[0].id);
   const [roundResult, setRoundResult] = useState<RoundResult | null>(null);
-  const [history, setHistory] = useState<RoundResult[]>(() => loadRoundHistory());
-  const [gameMode, setGameMode] = useState<GameMode>("quick");
+  const history = useRoundHistory();
+  const [confirmTeamExit, setConfirmTeamExit] = useState(false);
   const [teamSession, setTeamSession] = useState<TeamSession | null>(null);
   const [gameNotice, setGameNotice] = useState<string | null>(null);
   const [sharedDeckImport, setSharedDeckImport] = useState(() => readSharedDeckFromLocation());
-  const [settings, setSettings] = useState<RoundSettings>(() => ({
-    deckId: builtInDecks[0].id,
-    durationSeconds: 60,
-    motionEnabled: true,
-    reverseTilt: loadReverseTilt(),
-    tiltThreshold: DEFAULT_THRESHOLD,
-    sensitivityPreset: loadSensitivity(),
-    soundEnabled: loadSoundEffects(),
-    vibrationEnabled: loadVibration(),
-    gameplayStyle: "forehead",
-    difficultyFilter: "all",
-    subcategoryFilter: "",
-    cycleDeck: false,
-    passLimit: null,
-    fullscreenEnabled: false,
-  }));
+  const [settings, setSettings] = useState<RoundSettings>(() => {
+    const motionEnabled = loadTiltEnabled();
+    const sensitivityPreset = loadSensitivity();
+    return {
+      deckId: "",
+      durationSeconds: 60,
+      motionEnabled,
+      reverseTilt: loadReverseTilt(),
+      tiltThreshold: tiltThresholds[sensitivityPreset],
+      sensitivityPreset,
+      soundEnabled: loadSoundEffects(),
+      soundVolume: loadVolume(),
+      musicEnabled: loadMusic(),
+      vibrationEnabled: loadVibration(),
+      gameplayStyle: motionEnabled ? "forehead" : "review",
+      difficultyFilter: "all",
+      subcategoryFilter: "",
+      cycleDeck: false,
+      passLimit: null,
+      fullscreenEnabled: false,
+    };
+  });
   const tiltModeEnabled = settings.gameplayStyle === "forehead" && settings.motionEnabled;
 
-  const decks = useMemo(
-    () => [...builtInDecks, ...customDecks, ...(virtualDeck ? [virtualDeck] : [])],
-    [customDecks, virtualDeck],
-  );
-  const selectedDeck = decks.find((deck) => deck.id === selectedDeckId) ?? builtInDecks[0];
   const isPortrait = useLandscapeOrientation();
   const motion = useMotionControls({
     enabled: tiltModeEnabled,
+    listening: ["motion-test", "forehead-setup", "countdown", "game"].includes(screen),
     reverseTilt: settings.reverseTilt,
     threshold: settings.tiltThreshold,
     publishSamples: screen === "motion-test",
   });
-  const roundDisplay = useRoundDisplay();
-  const pwa = usePwaStatus();
+  const { release, engage } = useRoundDisplay();
+  const { beginForeheadSetup, startCalibration, finishCalibration, resetActions, resetCalibration, permission } = motion;
+  const pendingPermission = useRef<symbol | null>(null);
+  const cancelPermission = () => {
+    if (pendingPermission.current) {
+      pendingPermission.current = null;
+      void release();
+    }
+  };
+  useEffect(() => {
+    const onHashChange = () => setSharedDeckImport(readSharedDeckFromLocation());
+    window.addEventListener("hashchange", onHashChange);
+    return () => window.removeEventListener("hashchange", onHashChange);
+  }, []);
+  const matchInProgress = Boolean(teamSession?.rounds.length && screen !== "team-results");
+  const unsaved = screen === "game" || matchInProgress || history.pending > 0;
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsaved]);
+
+  const pwa = usePwaStatus(screen === "home" && history.pending === 0);
   const pwaBanner = (
     <PwaBanner
       online={pwa.online}
@@ -99,7 +173,26 @@ function App() {
   const clearSharedDeckHash = () => {
     window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
   };
-  const goToScreen = (nextScreen: Screen) => {
+  const returnHome = () => {
+    setConfirmTeamExit(false);
+    setVirtualDeck(null);
+    setRoundResult(null);
+    setTeamSession(null);
+    setImportedDeckId(undefined);
+    dispatchFlow({ type: "go", screen: "home" });
+  };
+  const goToScreen = (nextScreen: NavigationScreen) => {
+    cancelPermission();
+    if (nextScreen === "home") {
+      if (matchInProgress) setConfirmTeamExit(true);
+      else returnHome();
+      return;
+    }
+    if (nextScreen === "team-setup") {
+      setTeamSession(null);
+      setRoundResult(null);
+    }
+    if (screen === "editor") setImportedDeckId(undefined);
     dispatchFlow({ type: "go", screen: nextScreen });
   };
   const dismissSharedDeckImport = () => {
@@ -111,7 +204,9 @@ function App() {
       return;
     }
     try {
-      const saved = saveCustomDecks([...customDecks, sharedDeckImport.deck]);
+      const library = openDeckStorage();
+      const saved = library.save([...(library.initialDecks ?? []), sharedDeckImport.deck]);
+      setImportedDeckId(sharedDeckImport.deck.id);
       setCustomDecks(saved);
       clearSharedDeckHash();
       setSharedDeckImport({ status: "none" });
@@ -127,64 +222,60 @@ function App() {
   };
   const withPwaBanner = (content: ReactNode, showBanner = true) => (
     <>
-      {content}
-      <SharedDeckNotice
+      {screen === "home" && <SharedDeckNotice
         importResult={sharedDeckImport}
         onImport={importSharedDeck}
         onDismiss={dismissSharedDeckImport}
-      />
-      {showBanner ? pwaBanner : null}
+      />}
+      {content}
+      {confirmTeamExit && (
+        <ConfirmDialog title="End this team game?" description="You’ll lose the current standings and roster. Completed rounds stay in Round History."
+          confirmLabel="End Game" cancelLabel="Keep Playing" destructive onConfirm={returnHome} onCancel={() => setConfirmTeamExit(false)} />
+      )}
+      {showBanner && (screen !== "editor" || !storageAvailable) ? pwaBanner : null}
     </>
   );
 
   const updateSettings = (nextSettings: RoundSettings) => {
-    saveReverseTilt(nextSettings.reverseTilt);
-    saveSensitivity(nextSettings.sensitivityPreset);
-    saveSoundEffects(nextSettings.soundEnabled);
-    saveVibration(nextSettings.vibrationEnabled);
+    cancelPermission();
+    if (nextSettings.motionEnabled !== settings.motionEnabled) saveTiltEnabled(nextSettings.motionEnabled);
+    if (nextSettings.reverseTilt !== settings.reverseTilt) saveReverseTilt(nextSettings.reverseTilt);
+    if (nextSettings.sensitivityPreset !== settings.sensitivityPreset) saveSensitivity(nextSettings.sensitivityPreset);
+    if (nextSettings.soundEnabled !== settings.soundEnabled) saveSoundEffects(nextSettings.soundEnabled);
+    if (nextSettings.musicEnabled !== settings.musicEnabled) saveMusic(Boolean(nextSettings.musicEnabled));
+    if (nextSettings.soundVolume !== settings.soundVolume) saveVolume(nextSettings.soundVolume ?? 75);
+    setVolume(nextSettings.soundEnabled ? nextSettings.soundVolume ?? 75 : 0);
+    if (nextSettings.soundEnabled && !settings.soundEnabled) void primeAudio();
+    if (nextSettings.vibrationEnabled !== settings.vibrationEnabled) saveVibration(nextSettings.vibrationEnabled);
     setSettings(nextSettings);
   };
 
   const startGame = useCallback(() => {
-    motion.resetActions();
+    resetActions();
     setRoundResult(null);
     dispatchFlow({ type: "start-game" });
-  }, [motion.resetActions]);
+  }, [resetActions]);
 
-  const continueToRound = useCallback(
-    (destination: RoundStartDestination) => {
-      if (destination === "forehead-setup") {
-        motion.beginForeheadSetup();
-        dispatchFlow({ type: "continue-to-round", destination: "forehead-setup" });
-      } else {
-        if (
-          tiltModeEnabled &&
-          motion.permission === "granted"
-        ) {
-          motion.startCalibration();
-        }
-        dispatchFlow({ type: "continue-to-round", destination: "countdown" });
-      }
-    },
-    [
-      motion.beginForeheadSetup,
-      motion.permission,
-      motion.startCalibration,
-      tiltModeEnabled,
-    ],
-  );
-  const beginCountdown = useCallback(() => continueToRound("countdown"), [continueToRound]);
+  const advanceStart = useCallback(() => dispatchFlow({ type: "advance-start" }), []);
+  useEffect(() => {
+    if (screen === "landscape-gate" && !isPortrait) advanceStart();
+  }, [screen, isPortrait, advanceStart]);
+  useEffect(() => {
+    if (screen === "forehead-setup") beginForeheadSetup();
+    if (screen === "countdown" && tiltModeEnabled && permission === "granted") startCalibration();
+  }, [screen, beginForeheadSetup, startCalibration, permission, tiltModeEnabled]);
+
   const cancelPreGame = useCallback(() => {
-    void roundDisplay.release();
-    motion.resetCalibration();
+    void release();
+    resetCalibration();
     dispatchFlow({ type: "cancel-pre-game" });
-  }, [motion.resetCalibration, roundDisplay.release]);
+  }, [resetCalibration, release]);
   const finishCountdown = useCallback(() => {
     if (
       tiltModeEnabled &&
-      motion.permission === "granted"
+      permission === "granted"
     ) {
-      const calibrated = motion.finishCalibration();
+      const calibrated = finishCalibration();
       setGameNotice(
         calibrated
           ? null
@@ -195,72 +286,65 @@ function App() {
     }
     startGame();
   }, [
-    motion.finishCalibration,
-    motion.permission,
+    finishCalibration,
+    permission,
     tiltModeEnabled,
     startGame,
   ]);
 
-  const startWhenLandscape = useCallback(
-    (destination: RoundStartDestination, cancelScreen: Screen) => {
-      if (isPortrait) {
-        dispatchFlow({ type: "request-round-start", destination, cancelScreen, isPortrait });
-        return;
-      }
+  const startWhenLandscape = (destination: RoundStartDestination) => {
+    dispatchFlow({ type: "request-round-start", destination, isPortrait: getIsPortrait() });
+  };
 
-      continueToRound(destination);
-    },
-    [continueToRound, isPortrait],
-  );
-
-  useEffect(() => {
-    if (screen !== "landscape-gate" || isPortrait || !pendingStart) {
-      return;
-    }
-
-    const { destination } = pendingStart;
-    dispatchFlow({ type: "landscape-ready" });
-    continueToRound(destination);
-  }, [continueToRound, isPortrait, pendingStart, screen]);
-
-  const startRound = async () => {
-    void roundDisplay.engage(settings.fullscreenEnabled);
+  const prepareRound = () => {
     if (settings.soundEnabled) {
+      setVolume(settings.soundVolume ?? 75);
       void primeAudio();
     }
-    setRoundResult(null);
-    motion.resetCalibration();
+    void engage(settings.fullscreenEnabled);
+    resetCalibration();
+  };
 
+  const startRound = async () => {
+    if (pendingPermission.current) return;
+    const permissionRequest = tiltModeEnabled && permission !== "granted" ? motion.requestPermission() : null;
+    prepareRound();
     if (!tiltModeEnabled) {
-      startWhenLandscape("countdown", "setup");
+      startWhenLandscape("countdown");
       return;
     }
 
-    const granted =
-      motion.permission === "granted" ? true : await motion.requestPermission();
-    if (granted) {
-      startWhenLandscape("forehead-setup", "setup");
-    } else {
-      void roundDisplay.release();
+    if (permissionRequest) {
+      const request = Symbol();
+      pendingPermission.current = request;
+      const granted = await permissionRequest;
+      if (pendingPermission.current !== request) return;
+      pendingPermission.current = null;
+      if (!granted) {
+        void release();
+        return;
+      }
     }
+    startWhenLandscape("forehead-setup");
   };
 
   const continueWithoutMotion = () => {
-    void roundDisplay.engage(settings.fullscreenEnabled);
-    if (settings.soundEnabled) {
-      void primeAudio();
-    }
-    const nextSettings = { ...settings, gameplayStyle: "review" as const, motionEnabled: false };
-    updateSettings(nextSettings);
-    startWhenLandscape("countdown", "setup");
+    cancelPermission();
+    setSettings({ ...settings, gameplayStyle: "review", motionEnabled: false });
+    prepareRound();
+    startWhenLandscape("countdown");
   };
 
-  const chooseDeck = (deckId: string) => {
-    if (virtualDeck?.id !== deckId) {
-      setVirtualDeck(null);
-    }
-    setSelectedDeckId(deckId);
-    updateSettings({ ...settings, deckId, subcategoryFilter: "" });
+  const chooseDeck = (choice: string | Deck, practice = false) => {
+    setImportedDeckId(undefined);
+    setVirtualDeck(typeof choice === "string" ? null : choice);
+    setSettings({
+      ...settings,
+      deckId: typeof choice === "string" ? choice : choice.id,
+      difficultyFilter: "all",
+      subcategoryFilter: "",
+      ...(practice ? { cycleDeck: false, passLimit: null } : {}),
+    });
     dispatchFlow({ type: "choose-deck", teamActive: Boolean(teamSession) });
   };
 
@@ -274,10 +358,7 @@ function App() {
       classroomSafe: sourceDecks.every((source) => source.classroomSafe !== false),
       cards: sourceDecks.flatMap((source) => source.cards.map((card) => ({ ...card, id: `${source.id}-${card.id}` }))),
     };
-    setVirtualDeck(deck);
-    setSelectedDeckId(deck.id);
-    updateSettings({ ...settings, deckId: deck.id, subcategoryFilter: "" });
-    dispatchFlow({ type: "choose-deck", teamActive: Boolean(teamSession) });
+    chooseDeck(deck);
   };
 
   const toggleFavoriteDeck = (deckId: string) => {
@@ -294,48 +375,31 @@ function App() {
   };
 
   const playAgain = () => {
-    void roundDisplay.engage(settings.fullscreenEnabled);
-    if (settings.soundEnabled) {
-      void primeAudio();
-    }
-    setRoundResult(null);
-    if (
-      tiltModeEnabled &&
-      motion.permission === "granted"
-    ) {
-      motion.resetCalibration();
-      startWhenLandscape("forehead-setup", "results");
-      return;
-    }
-    startWhenLandscape("countdown", "results");
-  };
-
-  const clearHistory = () => {
-    clearRoundHistory();
-    setHistory([]);
+    prepareRound();
+    startWhenLandscape(tiltModeEnabled && permission === "granted" ? "forehead-setup" : "countdown");
   };
 
   const startQuickGame = () => {
-    setGameMode("quick");
     setTeamSession(null);
     goToScreen("decks");
   };
 
   const startTeamGame = (session: TeamSession) => {
-    setGameMode("teams");
     setTeamSession(session);
     goToScreen("decks");
   };
 
-  const quitTeamGame = () => {
-    setTeamSession(null);
-    setGameMode("quick");
-    goToScreen("home");
+  const rematch = () => {
+    if (!teamSession) return;
+    setTeamSession(createRematch(teamSession));
+    setRoundResult(null);
+    dispatchFlow({ type: "choose-deck", teamActive: true });
   };
+  const quitTeamGame = () => goToScreen("home");
 
   const resetMotionDiagnostics = () => {
-    motion.resetCalibration();
-    motion.resetActions();
+    resetCalibration();
+    resetActions();
   };
 
   const closeMotionDiagnostics = () => {
@@ -343,43 +407,51 @@ function App() {
     goToScreen("setup");
   };
 
-  const cancelLandscapeGate = () => {
-    void roundDisplay.release();
-    motion.resetCalibration();
-    dispatchFlow({ type: "cancel-landscape" });
-  };
-
   const finishRound = (result: RoundResult) => {
-    void roundDisplay.release();
-    const nextHistory = addRoundToHistory(result);
-    setHistory(nextHistory);
+    void release();
+    history.record(result);
     setRoundResult(result);
-    if (teamSession) {
-      const nextSession = addTeamRound(teamSession, result);
-      setTeamSession(nextSession);
-      dispatchFlow({ type: "round-ended", teamComplete: isTeamSessionComplete(nextSession) });
-    } else {
-      dispatchFlow({ type: "round-ended", teamComplete: false });
-    }
+    const nextSession = teamSession && addTeamRound(teamSession, result);
+    const teamComplete = Boolean(nextSession && isTeamSessionComplete(nextSession));
+    if (nextSession) setTeamSession(nextSession);
+    if (settings.soundEnabled) playCue(teamComplete ? "finale" : "finish");
+    dispatchFlow({ type: "round-ended", teamComplete });
   };
 
   const quitRound = () => {
-    void roundDisplay.release();
-    motion.resetActions();
+    void release();
+    resetActions();
     setRoundResult(null);
     goToScreen("setup");
   };
+
+  if (screen === "home") {
+    return withPwaBanner(
+      <HomeScreen
+        offlineReady={pwa.offlineReady}
+        onPlay={startQuickGame}
+        soundEnabled={settings.soundEnabled}
+        onToggleSound={() => updateSettings({ ...settings, soundEnabled: !settings.soundEnabled })}
+        onTeamGame={() => goToScreen("team-setup")}
+        onHistory={() => goToScreen("history")}
+        onEditDecks={() => goToScreen("editor")}
+        onHowToPlay={() => goToScreen("how-to-play")}
+      />,
+    );
+  }
+
+  if (!AppScreens) return <GameDownload onBack={returnHome} />;
 
   return (
     <AppScreens
       screen={screen}
       customDecks={customDecks}
-      selectedDeck={selectedDeck}
+      importedDeckId={importedDeckId}
+      virtualDeck={virtualDeck}
       settings={settings}
       motion={motion}
-      roundDisplay={roundDisplay}
       tiltModeEnabled={tiltModeEnabled}
-      gameMode={gameMode}
+      gameMode={teamSession ? "teams" : "quick"}
       teamSession={teamSession}
       roundResult={roundResult}
       history={history}
@@ -387,22 +459,21 @@ function App() {
       classroomOnly={classroomOnly}
       gameNotice={gameNotice}
       frame={withPwaBanner}
-      onClearHistory={clearHistory}
       onGoToScreen={goToScreen}
-      onHomePlay={startQuickGame}
       onTeamStart={startTeamGame}
+      onRematch={rematch}
       onTeamQuit={quitTeamGame}
       onMotionReset={resetMotionDiagnostics}
       onMotionBack={closeMotionDiagnostics}
       onChooseDeck={chooseDeck}
       onChooseMixedDeck={chooseMixedDeck}
+      onPractice={(deck) => chooseDeck(deck, true)}
       onToggleFavorite={toggleFavoriteDeck}
       onClassroomOnlyChange={updateClassroomOnly}
       onSettingsChange={updateSettings}
       onStartRound={startRound}
       onContinueWithoutMotion={continueWithoutMotion}
-      onCancelLandscape={cancelLandscapeGate}
-      onBeginCountdown={beginCountdown}
+      onAdvanceStart={advanceStart}
       onCancelPreGame={cancelPreGame}
       onFinishCountdown={finishCountdown}
       onRoundEnd={finishRound}

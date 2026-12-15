@@ -1,5 +1,6 @@
-import { useEffect, useState } from "react";
-import { playReadyTrill } from "../services/audio";
+import { useEffect } from "react";
+import { playCue, vibrate } from "../services/audio";
+import { PhoneArt } from "./PhoneArt";
 
 interface ForeheadSetupScreenProps {
   movementDetected: boolean;
@@ -16,20 +17,15 @@ export function ForeheadSetupScreen({
   onReady,
   onCancel,
 }: ForeheadSetupScreenProps) {
-  const [showReady, setShowReady] = useState(false);
-
   useEffect(() => {
     if (!movementDetected) {
       return;
     }
 
-    setShowReady(true);
     if (soundEnabled) {
-      playReadyTrill();
+      playCue("ready");
     }
-    if (vibrationEnabled && typeof navigator.vibrate === "function") {
-      navigator.vibrate([55, 45, 55]);
-    }
+    if (vibrationEnabled) vibrate([55, 45, 55]);
     const timeoutId = window.setTimeout(onReady, 700);
     return () => window.clearTimeout(timeoutId);
   }, [movementDetected, onReady, soundEnabled, vibrationEnabled]);
@@ -40,20 +36,20 @@ export function ForeheadSetupScreen({
         Cancel
       </button>
       <section className="forehead-card" aria-live="polite">
-        <div className="forehead-card__phone" aria-hidden="true">
-          <span />
+        <PhoneArt />
+        <div className="stack">
+          <h1>{movementDetected ? "Ready?" : "Place on Forehead"}</h1>
+          <p>
+            {movementDetected
+              ? "Hold still for the countdown."
+              : "Hold the phone sideways with the screen facing your teammates."}
+          </p>
+          {!movementDetected && (
+            <button className="button button--secondary" type="button" onClick={onReady}>
+              I&apos;m Ready
+            </button>
+          )}
         </div>
-        <h1>{showReady ? "Ready?" : "Place on Forehead"}</h1>
-        <p>
-          {showReady
-            ? "Hold still for the countdown."
-            : "Hold the phone sideways with the screen facing your teammates."}
-        </p>
-        {!showReady && (
-          <button className="button button--secondary" type="button" onClick={onReady}>
-            I&apos;m Ready
-          </button>
-        )}
       </section>
     </main>
   );

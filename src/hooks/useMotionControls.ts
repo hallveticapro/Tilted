@@ -12,6 +12,7 @@ interface PermissionAwareEventConstructor {
 
 interface UseMotionControlsOptions {
   enabled: boolean;
+  listening?: boolean;
   reverseTilt: boolean;
   threshold?: number;
   cooldownMs?: number;
@@ -76,6 +77,7 @@ function smoothTilt(previous: number | null, next: number, factor: number): numb
 
 export function useMotionControls({
   enabled,
+  listening = true,
   reverseTilt,
   threshold = 40,
   cooldownMs = 1100,
@@ -103,6 +105,7 @@ export function useMotionControls({
   const [lastAction, setLastAction] = useState<TiltAction | null>(null);
   const [error, setError] = useState<string | null>(null);
   const currentSampleRef = useRef<OrientationSample | null>(null);
+  const currentSampleAtRef = useRef(Number.NEGATIVE_INFINITY);
   const baselineRef = useRef<OrientationSample | null>(null);
   const foreheadAnchorRef = useRef<OrientationSample | null>(null);
   const foreheadDetectionActiveRef = useRef(false);
@@ -125,7 +128,7 @@ export function useMotionControls({
   }, [reverseTilt]);
 
   useEffect(() => {
-    if (!enabled) {
+    if (!enabled || !listening) {
       setStatus("off");
       return;
     }
@@ -140,7 +143,10 @@ export function useMotionControls({
     if (permission === "idle") {
       setStatus("permission-needed");
     }
-  }, [enabled, permission, supportsOrientation]);
+    if (permission === "granted") {
+      setStatus(baselineRef.current ? "calibrated" : "waiting-for-sample");
+    }
+  }, [enabled, listening, permission, supportsOrientation]);
 
   const resetCalibration = useCallback(() => {
     baselineRef.current = null;
@@ -153,7 +159,11 @@ export function useMotionControls({
     filteredAxisRef.current = null;
     pendingGestureRef.current = null;
     armedRef.current = true;
-  }, []);
+    if (permission === "granted") {
+      setStatus(!enabled || !listening ? "off" : currentSampleRef.current ? "ready" : "waiting-for-sample");
+      setError(null);
+    }
+  }, [enabled, listening, permission]);
 
   const resetActions = useCallback(() => {
     setLastAction(null);
@@ -221,6 +231,8 @@ export function useMotionControls({
   }, [resetCalibration]);
 
   const startCalibration = useCallback(() => {
+    setLastAction(null);
+    foreheadDetectionActiveRef.current = false;
     baselineRef.current = null;
     setBaseline(null);
     calibrationSamplesRef.current = [];
@@ -235,7 +247,9 @@ export function useMotionControls({
   const finishCalibration = useCallback((): boolean => {
     calibratingRef.current = false;
     const samples = calibrationSamplesRef.current;
-    const fallbackSample = currentSampleRef.current;
+    const fallbackSample = performance.now() - currentSampleAtRef.current <= 1000
+      ? currentSampleRef.current
+      : null;
     if (samples.length === 0 && !fallbackSample) {
       setStatus("waiting-for-sample");
       setError("No tilt sample arrived. Continue with touch controls or try motion again.");
@@ -256,12 +270,22 @@ export function useMotionControls({
   }, []);
 
   useEffect(() => {
-    if (!enabled || permission !== "granted") {
+    if (!enabled || !listening || permission !== "granted") {
+      currentSampleRef.current = null;
+      currentSampleAtRef.current = Number.NEGATIVE_INFINITY;
+      setCurrentSample(null);
+      filteredAxisRef.current = null;
+      pendingGestureRef.current = null;
+      calibrationSamplesRef.current = [];
+      armedRef.current = false;
+      setLastAction(null);
       return;
     }
 
     const handleOrientation = (event: DeviceOrientationEvent) => {
-      if (event.beta === null || event.gamma === null) {
+      if (event.beta === null || event.gamma === null ||
+        !Number.isFinite(event.beta) || !Number.isFinite(event.gamma)) {
+        pendingGestureRef.current = null;
         return;
       }
 
@@ -280,7 +304,8 @@ export function useMotionControls({
       };
       filteredAxisRef.current = sample.axisValue;
       currentSampleRef.current = sample;
-      const now = Date.now();
+      const now = performance.now();
+      currentSampleAtRef.current = now;
       if (publishSamples && now - lastPublishedSampleAtRef.current >= 120) {
         lastPublishedSampleAtRef.current = now;
         setCurrentSample(sample);
@@ -376,6 +401,7 @@ export function useMotionControls({
     foreheadMovementThreshold,
     gestureHoldMs,
     gestureSampleCount,
+    listening,
     permission,
     publishSamples,
     smoothingFactor,

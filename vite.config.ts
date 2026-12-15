@@ -3,6 +3,11 @@
 import { defineConfig, loadEnv } from "vite";
 import react from "@vitejs/plugin-react";
 
+function escapeUrlAttribute(value: string) {
+  if (/[\r\n]/.test(value)) throw new Error("Social preview URLs must be on one line.");
+  return value.replaceAll("&", "&amp;").replaceAll('"', "&quot;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+}
+
 export default defineConfig(({ mode }) => {
   const env = loadEnv(mode, ".", "");
   const publicUrl = env.VITE_PUBLIC_URL || "https://tilted.mrhallsclass.com";
@@ -11,14 +16,15 @@ export default defineConfig(({ mode }) => {
 
   return {
     base: "./",
+    build: { assetsDir: "assets/build", modulePreload: false },
     plugins: [
       react(),
       {
         name: "tilted-social-metadata",
         transformIndexHtml(html) {
-          return html
-            .replaceAll("__TILTED_PUBLIC_URL__", publicUrl)
-            .replaceAll("__TILTED_SHARE_IMAGE_URL__", shareImageUrl);
+          return html.replace(/__TILTED_(PUBLIC|SHARE_IMAGE)_URL__/g, (_, key) =>
+            escapeUrlAttribute(key === "PUBLIC" ? publicUrl : shareImageUrl),
+          );
         },
       },
     ],

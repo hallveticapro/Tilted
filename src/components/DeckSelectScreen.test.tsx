@@ -79,7 +79,8 @@ describe("DeckSelectScreen", () => {
     const builtInRegion = screen.getByRole("region", { name: "Built-In Decks" });
 
     fireEvent.click(screen.getByRole("button", { name: "Scroll Categories Right" }));
-    expect(scrollBy).toHaveBeenCalledWith({ left: 180, behavior: "smooth" });
+    expect(scrollBy).toHaveBeenCalledWith({ left: expect.any(Number), behavior: "smooth" });
+    expect(scrollBy.mock.calls[0][0].left).toBeGreaterThan(0);
     expect(within(categoryNav).getByRole("button", { name: "Education" })).toHaveAttribute(
       "aria-pressed",
       "true",
@@ -262,4 +263,46 @@ describe("DeckSelectScreen", () => {
     expect(within(mathCard).getByText("Grade 4")).toBeVisible();
     expect(within(mathCard).getByText("Classroom safe")).toBeVisible();
   });
+});
+
+describe("Personal deck shortcuts", () => {
+  it("orders recently played decks by last use and respects classroom visibility", () => {
+    renderDeckSelect({ classroomOnly: true, recentDeckIds: ["animals", "movies", "math"] });
+    fireEvent.click(screen.getByRole("button", { name: "Recent" }));
+    const region = screen.getByRole("region", { name: "Built-In Decks" });
+    const labels = within(region).getAllByRole("article").map((item) => within(item).getAllByRole("button")[0].ariaLabel);
+    expect(labels).toEqual(["Animals", "Math"]);
+  });
+
+  it("mixes local and built-in favorites without including hidden or unstarred decks", () => {
+    renderDeckSelect({
+      customDecks: [{ id: "mine", name: "My Deck", cards: [{ id: "c", prompt: "Card" }] }],
+      favoriteDeckIds: ["movies", "mine", "math"], classroomOnly: true,
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Favorites" }));
+    const region = screen.getByRole("region", { name: "Favorites" });
+    expect(within(region).getAllByRole("article")).toHaveLength(2);
+    expect(within(region).getByRole("button", { name: "My Deck" })).toBeVisible();
+    expect(within(region).getByRole("button", { name: "Math" })).toBeVisible();
+  });
+
+  it("restores a search, closes with Escape, and focuses the next search", () => {
+    const onRemember = vi.fn();
+    renderDeckSelect({ initialView: { category: "Education", query: "Gráde-3" }, onRemember });
+    const region = screen.getByRole("region", { name: "Built-In Decks" });
+    fireEvent.click(within(region).getByRole("button", { name: "Animals" }));
+    expect(onRemember).toHaveBeenCalledWith({ category: "Education", query: "Gráde-3" });
+    fireEvent.keyDown(screen.getByRole("searchbox"), { key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Search Decks" }));
+    expect(screen.getByRole("searchbox")).toHaveFocus();
+    expect(screen.getByRole("searchbox")).toHaveValue("");
+  });
+});
+
+it("keeps older playable decks in Recent when newer rounds used temporary or hidden decks", () => {
+  renderDeckSelect({ classroomOnly: true, recentDeckIds: [
+    "mixed-all", "practice:math", "deleted", "another", "movies", "practice:animals", "math",
+  ] });
+  fireEvent.click(screen.getByRole("button", { name: "Recent" }));
+  expect(screen.getByRole("button", { name: "Math" })).toBeVisible();
 });
