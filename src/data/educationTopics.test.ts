@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Deck } from "../types";
+import { getRoundCards } from "../services/roundSettings";
 import { builtInDecks } from "./builtInDecks";
 import { applyEducationTopics } from "./educationTopics";
 
@@ -40,6 +41,17 @@ describe("education card topics", () => {
       expect(applyEducationTopics(deck)).toBe(deck);
       expect(builtInDecks.find(({ id }) => id === deck.id)).toEqual(deck);
     }
+  });
+
+  it.each([
+    ["science-review", "Force and motion", ["Force", "Friction", "Gravity", "Speed", "Vibration"]],
+    ["science-review", "Properties of matter", ["Liquid", "Mass", "Volume", "Density"]],
+    ["science-review", "Forms of energy", ["Light energy", "Solar energy", "Thermal energy"]],
+    ["math-review", "Fractions", ["Numerator", "Denominator", "Improper fraction", "Mixed number"]],
+  ] as const)("keeps related starter and expansion cards together in %s under %s", (deckId, subcategoryFilter, examples) => {
+    const deck = builtInDecks.find(({ id }) => id === deckId)!;
+    const cards = getRoundCards(deck, { difficultyFilter: "all", subcategoryFilter });
+    expect(cards.map((card) => card.prompt)).toEqual(expect.arrayContaining([...examples]));
   });
 
   it.each([

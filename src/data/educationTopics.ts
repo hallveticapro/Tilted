@@ -5,14 +5,16 @@ type Topic = { category: string } & Partial<Record<Difficulty, string>>;
 const topics: Record<string, Topic[]> = {
   "math-review": [
     { category: "Multiplication and division", easy: "Array|Repeated addition|Equal groups|Dividend|Divisor", hard: "Associative property|Commutative property|Distributive property" },
-    { category: "Fractions and decimals", easy: "Fraction", medium: "Mixed number|Improper fraction|Decimal|Tenths|Hundredths" },
+    { category: "Fractions", easy: "Fraction", medium: "Mixed number|Improper fraction" },
+    { category: "Decimals", medium: "Decimal|Tenths|Hundredths" },
     { category: "Place value", easy: "Rounding|Standard form|Word form", medium: "Expanded form|Regrouping" },
     { category: "Geometry", easy: "Rectangle|Square|Triangle|Right angle", medium: "Parallel lines|Perpendicular lines|Acute angle" },
   ],
   "science-review": [
-    { category: "Matter and measurement", easy: "Temperature|Volume", medium: "Density" },
-    { category: "Forces and motion", easy: "Gravity|Push|Pull|Speed", medium: "Vibration" },
-    { category: "Energy and electricity", easy: "Electricity|Heat energy|Solar energy", medium: "Circuit|Conductor|Insulator|Thermal energy" },
+    { category: "Properties of matter", easy: "Temperature|Volume", medium: "Density" },
+    { category: "Force and motion", easy: "Gravity|Push|Pull|Speed", medium: "Vibration" },
+    { category: "Forms of energy", easy: "Heat energy|Solar energy", medium: "Thermal energy" },
+    { category: "Electricity", easy: "Electricity", medium: "Circuit|Conductor|Insulator" },
     { category: "Light", medium: "Reflection", hard: "Refraction" },
     { category: "Weather and water", medium: "Evaporation|Condensation|Precipitation|Water cycle" },
     { category: "Earth and habitats", easy: "Rock cycle|Mineral|Soil|Habitat", medium: "Sediment" },
