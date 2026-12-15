@@ -125,6 +125,16 @@ npx playwright install chromium
 npm run test:e2e
 ```
 
+To check all three browser engines, install the remaining Playwright browsers and enable the
+additional projects. Use `TILTED_E2E_PORT` to change the default preview port of 4173. Each
+run starts its own production preview. The offline test shuts down a separate local origin
+before reopening the game.
+
+```bash
+npx playwright install firefox webkit
+TILTED_CROSS_BROWSER=1 npm run test:e2e -- --workers=1
+```
+
 ## Controls
 
 ### Motion

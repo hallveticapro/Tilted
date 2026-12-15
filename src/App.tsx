@@ -56,10 +56,15 @@ function LoadFailure({ onGoToScreen }: { onGoToScreen: (screen: NavigationScreen
 function App() {
   const [AppScreens, setAppScreens] = useState<typeof import("./components/AppScreens").default>();
   useEffect(() => {
-    void import("./components/AppScreens").then(
-      (module) => setAppScreens(() => module.default),
-      () => setAppScreens(() => LoadFailure),
-    );
+    async function loadScreens() {
+      try {
+        const screens = await import("./components/AppScreens");
+        setAppScreens(() => screens.default);
+      } catch {
+        setAppScreens(() => LoadFailure);
+      }
+    }
+    void loadScreens();
   }, []);
   const [flow, dispatchFlow] = useReducer(appFlowReducer, initialAppFlowState);
   const { screen } = flow;

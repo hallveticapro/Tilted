@@ -11,7 +11,7 @@ export default defineConfig(({ mode }) => {
 
   return {
     base: "./",
-    build: { assetsDir: "assets/build" },
+    build: { assetsDir: "assets/build", modulePreload: false },
     plugins: [
       react(),
       {

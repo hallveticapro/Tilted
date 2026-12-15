@@ -1,25 +1,37 @@
 import { expect, test } from "@playwright/test";
+import { preview } from "vite";
 
 test("a first install keeps the current screen and opens all decks offline", async ({ page, context }) => {
-  await page.goto("/site.webmanifest");
-  await page.evaluate(async () => {
-    const cache = await caches.open("another-app");
-    await cache.put("./notes", new Response("another app's notes"));
+  const server = await preview({
+    configFile: false,
+    preview: { host: "127.0.0.1", port: 0, strictPort: true },
+    logLevel: "silent",
   });
-  let navigations = 0;
-  page.on("framenavigated", (frame) => {
-    if (frame === page.mainFrame()) navigations++;
-  });
-  await page.goto("/");
-  await page.getByRole("button", { name: "Quick Round" }).click();
-  await page.waitForFunction(() => navigator.serviceWorker.controller?.state === "activated");
-  await expect(page.getByRole("heading", { name: "Choose a Deck" })).toBeVisible();
-  expect(navigations).toBe(1);
-  expect(await page.evaluate(async () =>
-    (await (await caches.open("another-app")).match("./notes"))?.text(),
-  )).toBe("another app's notes");
+  try {
+    const origin = server.resolvedUrls!.local[0];
+    const neighbor = await context.newPage();
+    await neighbor.goto(new URL("favicon.svg", origin).href);
+    await neighbor.evaluate(async () => {
+      const cache = await caches.open("another-app");
+      await cache.put("./notes", new Response("another app's notes"));
+    });
+    let navigations = 0;
+    page.on("framenavigated", (frame) => {
+      if (frame === page.mainFrame()) navigations++;
+    });
+    await page.goto(origin);
+    await page.getByRole("button", { name: "Quick Round" }).click();
+    await page.waitForFunction(() => navigator.serviceWorker.controller?.state === "activated");
+    await expect(page.getByRole("heading", { name: "Choose a Deck" })).toBeVisible();
+    expect(navigations).toBe(1);
+    expect(await neighbor.evaluate(async () =>
+      (await (await caches.open("another-app")).match("./notes"))?.text(),
+    )).toBe("another app's notes");
+    await neighbor.close();
+  } finally {
+    await server.close();
+  }
 
-  await context.setOffline(true);
   await page.reload();
   await page.getByRole("button", { name: "About Tilted" }).click();
   await expect(page.getByText("Ready to play offline")).toBeVisible();
