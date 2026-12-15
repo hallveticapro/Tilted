@@ -47,7 +47,7 @@ assertIncludes(nginx, "location = /healthz", "deploy/nginx.conf");
 assertMatches(serviceWorker, /const CACHE_NAME = CACHE_PREFIX \+ "[a-f0-9]{12}"/, "dist/sw.js");
 const assets = JSON.parse(serviceWorker.match(/const SHELL_ASSETS = (\[.*\]);/)?.[1] ?? "[]");
 for (const file of ["index.html", "site.webmanifest", "favicon.svg",
-  ...readdirSync(join(root, "dist/assets")).filter((file) => /\.(js|css|woff2|webp)$/.test(file)).map((file) => `assets/${file}`),
+  ...readdirSync(join(root, "dist/assets/build")).map((file) => `assets/build/${file}`),
 ]) {
   if (!assets.includes(file)) throw new Error(`Offline app shell is missing ${file}.`);
 }
@@ -84,13 +84,20 @@ assertIncludes(serviceWorker, 'type === "SKIP_WAITING"', "dist/sw.js");
 assertIncludes(index, 'property="og:image"', "dist/index.html");
 assertIncludes(index, 'name="twitter:card"', "dist/index.html");
 assertIncludes(index, 'property="og:url" content="https://', "dist/index.html");
-assertIncludes(staticHeaders, "Cache-Control: no-cache, must-revalidate", "dist/_headers");
-assertMatches(
-  nginx,
-  /location = \/sw\.js \{[\s\S]*add_header\s+Cache-Control\s+"no-cache, must-revalidate"\s+always;[\s\S]*\}/,
-  "deploy/nginx.conf",
-);
-assertIncludes(vercel, '"Cache-Control", "value": "no-cache, must-revalidate"', "vercel.json");
+const revalidate = "no-store, no-cache, max-age=0, must-revalidate";
+const immutable = "public, max-age=31536000, immutable";
+const vercelHeaders = JSON.parse(vercel).headers;
+for (const path of ["/", "/sw.js", "/index.html", "/assets/build/*"]) {
+  const value = path.endsWith("*") ? immutable : revalidate;
+  assertIncludes(staticHeaders, `\n${path}\n  Cache-Control: ${value}`, "dist/_headers");
+  const rule = vercelHeaders.find(({ source }) => source === path.replace("*", "(.*)"));
+  if (rule?.headers.find(({ key }) => key === "Cache-Control")?.value !== value) {
+    throw new Error(`vercel.json has an incorrect cache policy for ${path}.`);
+  }
+}
+assertIncludes(nginx, `default "${revalidate}";`, "deploy/nginx.conf");
+assertIncludes(nginx, `/assets/build/ "${immutable}";`, "deploy/nginx.conf");
+assertIncludes(nginx, "add_header Cache-Control $tilted_cache_control always;", "deploy/nginx.conf");
 
 if (index.includes("__TILTED_")) {
   throw new Error("dist/index.html still contains an unresolved social metadata placeholder");

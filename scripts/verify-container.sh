@@ -32,17 +32,47 @@ for _ in 1 2 3 4 5 6 7 8 9 10; do
 done
 
 curl --fail --silent "http://127.0.0.1:$PORT/healthz" | grep -q '^ok$'
-HEADERS=$(curl --fail --silent --head "http://127.0.0.1:$PORT/")
-INDEX=$(curl --fail --silent "http://127.0.0.1:$PORT/")
+BASE="http://127.0.0.1:$PORT"
+INDEX=$(curl --fail --silent "$BASE/")
+ENTRY=$(printf '%s' "$INDEX" | grep -oE 'assets/build/index-[a-zA-Z0-9_-]+\.js' | head -n1)
+test -n "$ENTRY" || { echo "No fingerprinted entry bundle in index.html" >&2; exit 1; }
 
-for HEADER in \
-  Content-Security-Policy \
-  Permissions-Policy \
-  Referrer-Policy \
-  X-Content-Type-Options \
-  X-Frame-Options
-do
-  printf '%s' "$HEADERS" | grep -qi "^$HEADER:"
+require_header() {
+  if ! printf '%s\n' "$headers" | grep -Eqi "^$1"; then
+    printf 'Missing or invalid header matching %s on %s\n' "$1" "$path" >&2
+    exit 1
+  fi
+}
+
+for path in / /index.html /sw.js /site.webmanifest /assets/tilted-cover.png "/$ENTRY" /assets/build/missing.js; do
+  headers=$(curl --silent --show-error --dump-header - --output /dev/null -H 'Accept-Encoding: gzip' "$BASE$path" | tr -d '\r')
+  for field in Content-Security-Policy Permissions-Policy Referrer-Policy X-Content-Type-Options X-Frame-Options; do
+    require_header "$field:"
+  done
+  if [ "$path" = /assets/build/missing.js ]; then
+    require_header "HTTP/.* 404"
+    require_header "Cache-Control: .*no-store"
+    continue
+  fi
+  require_header "HTTP/.* 200"
+  test "$(printf '%s' "$headers" | grep -ic '^Cache-Control:')" = 1
+  case "$path" in
+    /|/index.html|/sw.js)
+      require_header "Cache-Control: .*no-store"
+      require_header "Cache-Control: .*max-age=0"
+      ;;
+    /site.webmanifest)
+      require_header "Content-Type: application/manifest\+json"
+      ;;
+    /assets/tilted-cover.png)
+      require_header "Cache-Control: .*must-revalidate"
+      ;;
+    "/$ENTRY")
+      require_header "Cache-Control: .*max-age=31536000, immutable"
+      require_header "Content-Encoding: gzip"
+      require_header "Vary: Accept-Encoding"
+      ;;
+  esac
 done
 
 printf '%s' "$INDEX" | grep -Fq "$PUBLIC_URL"

@@ -51,6 +51,9 @@ jobs:
       - name: Verify generated static bundle
         run: npm run verify:static
 
+      - name: Verify the read-only Nginx container
+        run: npm run verify:container
+
   verify-browser:
     # Keep the runner OS within the pinned Playwright version's support matrix.
     runs-on: ubuntu-24.04

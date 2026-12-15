@@ -7,10 +7,10 @@ skipped prerequisites fail the gate; static matrix fail-fast is disabled.
 Typecheck, lint, and the complete existing unit command run independently. The
 production build and `verify:static` remain ordered in one job so security
 headers, service-worker versioning, health, metadata, and cache assertions inspect
-that job's actual output. The complete browser command runs on its own runner;
-its unchanged Playwright web server builds before starting preview. Each runner
+that job's actual output. The build job also starts the read-only Docker image,
+checks the runtime metadata, and requests compressed assets, the manifest, the
+worker and a missing bundle. The browser job builds before starting preview. Each runner
 owns its build outputs, ports, fixtures, browser profiles, and test results.
-No assertions, browser projects, retries, exclusions, or timeouts change.
 
 Five work runners plus the aggregate replace one runner. Extra checkout,
 dependency installation, and runner-minute rounding can increase billed usage;

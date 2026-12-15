@@ -3,7 +3,7 @@ import { expect, test } from "@playwright/test";
 test.use({ serviceWorkers: "block" });
 
 test("an interrupted download keeps the menu usable and can be retried", async ({ page }) => {
-  const game = "**/assets/AppScreens-*.js";
+  const game = "**/assets/build/AppScreens-*.js";
   await page.route(game, (route) => route.abort());
   await page.goto("/");
   await page.getByRole("button", { name: "Quick Round" }).click();
@@ -20,14 +20,14 @@ test("an interrupted download keeps the menu usable and can be retried", async (
 test("the menu responds during a slow game download and respects cancellation", async ({ page }) => {
   let release!: () => void;
   const pending = new Promise<void>((done) => { release = done; });
-  await page.route("**/assets/AppScreens-*.js", async (route) => {
+  await page.route("**/assets/build/AppScreens-*.js", async (route) => {
     await pending;
     await route.continue();
   });
   await page.goto("/");
   await page.getByRole("button", { name: "Quick Round" }).click();
   await page.getByRole("button", { name: "Back to menu" }).click();
-  const gameReady = page.waitForResponse("**/assets/AppScreens-*.js");
+  const gameReady = page.waitForResponse("**/assets/build/AppScreens-*.js");
   release();
   await gameReady;
   const team = page.getByRole("button", { name: "Team Game" });

@@ -8,3 +8,9 @@ references
 *.tsbuildinfo
 vite.config.js
 vite.config.d.ts
+
+.env
+.env.*
+.npmrc
+playwright-report
+test-results

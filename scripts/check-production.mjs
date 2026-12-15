@@ -1,77 +1,52 @@
 const target = new URL(process.argv[2] ?? process.env.TILTED_AUDIT_URL ?? "https://tilted.mrhallsclass.com");
 const origin = target.origin;
 const failures = [];
-const warnings = [];
 
-async function fetchPath(path, init) {
-  const url = new URL(path, origin);
-  const response = await fetch(url, init);
-  return { url, response };
+async function request(path, method = "GET") {
+  const response = await fetch(new URL(path, origin), { method, signal: AbortSignal.timeout(15000) });
+  if (!response.ok) failures.push(`${path} returned HTTP ${response.status}`);
+  return response;
 }
 
-function requireHeader(headers, name) {
-  if (!headers.get(name)) {
-    failures.push(`Missing ${name} header on ${origin}/`);
+function checkAppHeaders(response, path) {
+  for (const name of [
+    "content-security-policy", "permissions-policy", "referrer-policy", "x-content-type-options", "x-frame-options",
+  ]) {
+    if (!response.headers.get(name)) failures.push(`Missing ${name} on ${path}`);
+  }
+
+  const control = response.headers.get("cache-control") ?? "";
+  const revalidates = /(?:^|,\s*)(no-cache|no-store|must-revalidate|max-age=0)(?:\s|,|$)/i.test(control);
+  if (!revalidates || /max-age=(?!0\b)\d+/i.test(control)) {
+    failures.push(`${path} should revalidate promptly. Observed Cache-Control ${control || "(missing)"}`);
   }
 }
 
-function requireIncludes(content, expected, label) {
-  if (!content.includes(expected)) {
-    failures.push(`${label} is missing ${expected}`);
-  }
+const [root, worker, manifest, health] = await Promise.all([
+  request("/"), request("/sw.js", "HEAD"), request("/site.webmanifest", "HEAD"), request("/healthz"),
+]);
+checkAppHeaders(root, "/");
+checkAppHeaders(worker, "/sw.js");
+if (!/^(?:application|text)\/javascript\b/i.test(worker.headers.get("content-type") ?? "")) {
+  failures.push("The service worker must be served as JavaScript.");
+}
+if (!/^application\/(?:manifest\+)?json\b/i.test(manifest.headers.get("content-type") ?? "")) {
+  failures.push("The app manifest must be served as JSON.");
+}
+if ((await health.text()).trim() !== "ok") failures.push("/healthz did not return ok.");
+
+if (/preload/i.test(root.headers.get("strict-transport-security") ?? "")) {
+  console.warn("Warning: HSTS preload is enabled. Confirm every relevant subdomain is permanently HTTPS-ready.");
 }
 
-const { response: rootResponse } = await fetchPath("/");
-if (!rootResponse.ok) {
-  failures.push(`${origin}/ returned HTTP ${rootResponse.status}`);
-}
-for (const header of [
-  "content-security-policy",
-  "permissions-policy",
-  "referrer-policy",
-  "x-content-type-options",
-  "x-frame-options",
-]) {
-  requireHeader(rootResponse.headers, header);
-}
-
-const hsts = rootResponse.headers.get("strict-transport-security") ?? "";
-if (/preload/i.test(hsts)) {
-  warnings.push("HSTS preload is enabled; confirm every relevant subdomain is permanently HTTPS-ready.");
-}
-
-const html = await rootResponse.text();
-requireIncludes(html, `property="og:url" content="${origin}"`, "root HTML");
-requireIncludes(html, `content="${origin}/assets/tilted-cover.png"`, "root HTML");
-
-const { response: healthResponse } = await fetchPath("/healthz");
-const healthText = await healthResponse.text();
-if (!healthResponse.ok || healthText.trim() !== "ok") {
-  failures.push(`/healthz returned HTTP ${healthResponse.status} with body ${JSON.stringify(healthText)}`);
-}
-
-const { response: serviceWorkerResponse } = await fetchPath("/sw.js", { method: "HEAD" });
-if (!serviceWorkerResponse.ok) {
-  failures.push(`/sw.js returned HTTP ${serviceWorkerResponse.status}`);
-}
-const swCacheControl = serviceWorkerResponse.headers.get("cache-control") ?? "";
-const hasFreshnessPolicy = /(?:^|,\s*)(no-cache|no-store|must-revalidate|max-age=0)(?:\s|,|$)/i.test(
-  swCacheControl,
-);
-const hasLongMaxAge = /max-age=(?!0\b)\d+/i.test(swCacheControl);
-if (!hasFreshnessPolicy || hasLongMaxAge) {
-  failures.push(`/sw.js should be uncached or revalidated promptly; observed Cache-Control: ${swCacheControl || "(missing)"}`);
-}
-
-for (const warning of warnings) {
-  console.warn(`Warning: ${warning}`);
+const html = await root.text();
+for (const expected of [`property="og:url" content="${origin}"`, `content="${origin}/assets/tilted-cover.png"`]) {
+  if (!html.includes(expected)) failures.push(`Root HTML is missing ${expected}`);
 }
 
 if (failures.length > 0) {
   console.error("Production audit failed:");
-  for (const failure of failures) {
-    console.error(`- ${failure}`);
-  }
+  for (const failure of failures) console.error(`- ${failure}`);
   process.exitCode = 1;
 } else {
   console.log(`Production audit passed for ${origin}.`);
