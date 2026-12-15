@@ -1,3 +1,4 @@
+2026-12-15: Fixed a first-install race that could show a false update prompt in WebKit.
 2026-12-15: Kept the home title legible in high-contrast mode and added a regression check in all three browser engines.
 2026-12-14: Refreshed Tilted’s artwork and sound, added missed-card practice and team rematches, and improved deck recovery, small-screen controls, and offline updates.
 2026-11-02: Pinned browser CI to Ubuntu 24.04 so Playwright 1.60 can install Chromium after the ubuntu-latest runner upgrade.

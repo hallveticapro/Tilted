@@ -63,19 +63,15 @@ export function usePwaStatus(canReload: boolean) {
     workers.addEventListener("controllerchange", onControllerChange, { signal });
     void workers.register("./sw.js").then((registration) => {
       if (signal.aborted) return;
-      const watch = (worker: ServiceWorker | null) => {
-        if (!worker) {
-          return;
+      const offerUpdate = (worker: ServiceWorker | null) => {
+        if (worker?.state === "installed" && registration.active && registration.active !== worker) {
+          setUpdateWorker(worker);
         }
-        worker.addEventListener("statechange", () => {
-          if (worker.state === "installed" && workers.controller) {
-            setUpdateWorker(registration.waiting ?? worker);
-          }
-        }, { signal });
       };
-      if (registration.waiting) {
-        setUpdateWorker(registration.waiting);
-      }
+      const watch = (worker: ServiceWorker | null) => {
+        worker?.addEventListener("statechange", () => offerUpdate(worker), { signal });
+      };
+      offerUpdate(registration.waiting);
       watch(registration.installing);
       registration.addEventListener("updatefound", () => watch(registration.installing), { signal });
     }).catch(() => undefined);
