@@ -148,4 +148,24 @@ describe("useRoundDisplay", () => {
     expect(freshWake.release).toHaveBeenCalledTimes(1);
     expect(exitFullscreen).not.toHaveBeenCalled();
   });
+
+  it("can reacquire the wake lock after a synchronous browser failure", async () => {
+    requestWakeLock.mockImplementationOnce(() => { throw new Error("not active"); });
+    const { result } = renderHook(() => useRoundDisplay());
+    await act(async () => { await result.current.engage(false); });
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")));
+    expect(requestWakeLock).toHaveBeenCalledTimes(2);
+    await act(async () => { await result.current.release(); });
+    expect(wake.release).toHaveBeenCalledOnce();
+  });
+
+  it("can enter fullscreen next round even if the browser previously threw before returning a promise", async () => {
+    requestFullscreen.mockImplementationOnce(() => { throw new Error("no permission"); });
+    const { result } = renderHook(() => useRoundDisplay());
+    await act(async () => { await result.current.engage(true); await result.current.release(); });
+    await act(async () => { await result.current.engage(true); });
+    expect(requestFullscreen).toHaveBeenCalledTimes(2);
+    await act(async () => { await result.current.release(); });
+    expect(exitFullscreen).toHaveBeenCalledOnce();
+  });
 });

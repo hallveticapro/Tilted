@@ -84,10 +84,10 @@ export function useRoundDisplay() {
         });
       } catch {
         return;
-      } finally {
-        session.wakeRequest = null;
       }
-    })();
+    })().finally(() => {
+      session.wakeRequest = null;
+    });
     return session.wakeRequest;
   }, []);
 
@@ -111,10 +111,10 @@ export function useRoundDisplay() {
             ownsFullscreenRef.current = document.fullscreenElement === document.documentElement;
           } catch {
             return;
-          } finally {
-            fullscreenRequestRef.current = null;
           }
-        })();
+        })().finally(() => {
+          fullscreenRequestRef.current = null;
+        });
       }
       await fullscreenRequestRef.current;
       if (!session.active) {
@@ -138,7 +138,9 @@ export function useRoundDisplay() {
           await releaseDisplay();
         }
       }
-    })();
+    })().finally(() => {
+      session.engageRequest = null;
+    });
     return session.engageRequest;
   }, [releaseDisplay, requestWakeLock]);
 
