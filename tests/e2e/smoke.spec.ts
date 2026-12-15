@@ -152,3 +152,34 @@ test("K-pop clues fit beneath song titles in mobile landscape and support touch 
   await page.getByRole("button", { name: "Correct", exact: true }).click();
   await expect(page.locator(".game-hud")).toContainText("Score1");
 });
+
+test("filters narrow the real library and keep the longest topic clear of its chevron", async ({ page }) => {
+  await gotoApp(page);
+  const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
+  await click("Quick Round");
+  await click("4th Grade Math Review");
+  await click("Advanced Settings");
+  await page.getByRole("combobox", { name: "Difficulty" }).selectOption("hard");
+  await page.getByText("Subcategory", { exact: true }).first().click();
+  await expect(page.getByRole("radio", { name: "Operations", exact: true })).toBeDisabled();
+  await page.getByRole("radio", { name: "Multiplication and division" }).click();
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 800 });
+    const { inset, gap } = await page.locator(".subcategory-value").evaluate(async (node) => {
+      await document.fonts.ready;
+      const style = getComputedStyle(node);
+      const inset = parseFloat(style.paddingRight);
+      const text = new Range();
+      text.selectNodeContents(node.firstChild!);
+      const end = node.getBoundingClientRect().right - parseFloat(style.borderRightWidth);
+      const gap = end - inset - parseFloat(getComputedStyle(node, "::after").width) - text.getBoundingClientRect().right;
+      return { inset, gap };
+    });
+    expect(inset).toBeGreaterThanOrEqual(12);
+    expect(gap).toBeGreaterThanOrEqual(12);
+  }
+  await click("Advanced Settings");
+  await expect(page.getByRole("main").getByRole("status")).toContainText("3 of 50 cards");
+  await click("Reset filters");
+  await expect(page.getByText("3 of 50 cards")).toHaveCount(0);
+});

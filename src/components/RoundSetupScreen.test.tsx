@@ -108,3 +108,26 @@ it("keeps long subcategories readable and selectable without expanding the full 
   fireEvent.click(screen.getByRole("radio", { name: longName }));
   expect(change).toHaveBeenCalledWith({ ...settings, subcategoryFilter: longName });
 });
+
+it("keeps only useful controls and blocks combinations with no matches", () => {
+  const props = {
+    deck, settings, motionError: null, onSettingsChange: vi.fn(), onStartRound: vi.fn(),
+    onChooseDeck: vi.fn(), onContinueWithoutMotion: vi.fn(), onTestMotion: vi.fn(),
+  };
+  const { rerender } = render(<RoundSetupScreen {...props} />);
+  fireEvent.click(screen.getByRole("button", { name: "Advanced Settings" }));
+  expect(screen.queryByLabelText("Subcategory")).not.toBeInTheDocument();
+  expect(screen.queryByRole("option", { name: "Hard" })).not.toBeInTheDocument();
+  rerender(<RoundSetupScreen {...props} deck={{ ...deck, cards: [deck.cards[0]] }} />);
+  expect(screen.queryByLabelText("Difficulty")).not.toBeInTheDocument();
+  expect(screen.queryByText("Card Filters")).not.toBeInTheDocument();
+  const mixed = { ...deck, cards: [deck.cards[0], { ...deck.cards[1], category: "Geometry" }] };
+  rerender(<RoundSetupScreen {...props} deck={mixed} settings={{ ...settings, subcategoryFilter: "Geometry" }} />);
+  expect(screen.getByRole("option", { name: "Easy" })).toBeDisabled();
+  expect(screen.getByRole("option", { name: "Medium" })).toBeEnabled();
+  expect(screen.getByText("1 of 2 cards")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Advanced Settings" }));
+  expect(screen.getByText("Geometry")).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Reset filters" }));
+  expect(props.onSettingsChange).toHaveBeenCalledWith(settings);
+});

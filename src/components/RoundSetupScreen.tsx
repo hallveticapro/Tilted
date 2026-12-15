@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Deck, RoundSettings } from "../types";
 import { getRoundCards, tiltThresholds } from "../services/roundSettings";
 import { playCue, primeAudio, setVolume } from "../services/audio";
+import { CardFilters } from "./CardFilters";
 import { Icon } from "./Icon";
 import "../styles/setup.css";
 import { ScreenLayout } from "./ScreenLayout";
@@ -40,10 +41,9 @@ export function RoundSetupScreen({
   };
   const update = (partial: Partial<RoundSettings>) =>
     onSettingsChange({ ...settings, ...partial });
-  const subcategories = Array.from(
-    new Set(deck.cards.map(({ category }) => category).filter((category): category is string => Boolean(category))),
-  );
-  const eligibleCardCount = getRoundCards(deck, settings).length;
+  const filtered = settings.difficultyFilter !== "all" || Boolean(settings.subcategoryFilter);
+  const eligibleCardCount = filtered ? getRoundCards(deck, settings).length : deck.cards.length;
+  const resetFilters = () => update({ difficultyFilter: "all", subcategoryFilter: "" });
   const tiltOn = settings.gameplayStyle === "forehead" && settings.motionEnabled;
 
   return (
@@ -205,47 +205,7 @@ export function RoundSetupScreen({
                 </div>
               </div>
             )}
-            <div>
-              <h2>Card Filters</h2>
-              <div className="setup-grid">
-                <label>
-                  <span className="field-label">Difficulty</span>
-                  <select
-                    value={settings.difficultyFilter}
-                    onChange={(event) => update({ difficultyFilter: event.target.value as RoundSettings["difficultyFilter"] })}
-                  >
-                    <option value="all">All Difficulties</option>
-                    <option value="easy">Easy</option>
-                    <option value="medium">Medium</option>
-                    <option value="hard">Hard</option>
-                  </select>
-                </label>
-                {subcategories.some((label) => label.length > 16) ? (
-                  <details className="subcategory-filter">
-                    <summary><span className="field-label">Subcategory</span>
-                      {settings.subcategoryFilter || "All Subcategories"}
-                    </summary>
-                    <fieldset className="subcategory-options">
-                      <legend className="field-label">Subcategory</legend>
-                      {["", ...subcategories].map((name) => (
-                        <label key={name}>
-                          <input type="radio" name="subcategory" checked={settings.subcategoryFilter === name}
-                            onChange={() => update({ subcategoryFilter: name })} />
-                          <span>{name || "All Subcategories"}</span>
-                        </label>
-                      ))}
-                    </fieldset>
-                  </details>
-                ) : <label>
-                  <span className="field-label">Subcategory</span>
-                  <select value={settings.subcategoryFilter} onChange={(event) => update({ subcategoryFilter: event.target.value })}>
-                    <option value="">All Subcategories</option>
-                    {subcategories.map((category) => <option key={category}>{category}</option>)}
-                  </select>
-                </label>}
-              </div>
-              <p className="muted setup-note" aria-live="polite">{eligibleCardCount} matching {eligibleCardCount === 1 ? "card" : "cards"} available.</p>
-            </div>
+            <CardFilters deck={deck} settings={settings} onChange={update} />
             <label className="toggle-row">
               <span>
                 <strong>Cycle Cards If Needed</strong>
@@ -270,10 +230,13 @@ export function RoundSetupScreen({
           </section>
         )}
 
-        {eligibleCardCount === 0 && (
-          <div className="notice notice--warning stack" role="alert">
-            <p>No cards match the current filters.</p>
-            <button type="button" className="button button--small" onClick={() => update({ difficultyFilter: "all", subcategoryFilter: "" })}>Reset filters</button>
+        {filtered && (
+          <div className={eligibleCardCount ? "filter-summary" : "notice notice--warning filter-summary"}>
+            <p role={eligibleCardCount ? "status" : "alert"}>
+              {eligibleCardCount ? `${eligibleCardCount} of ${deck.cards.length} cards` : "No cards match the current filters."}
+              {eligibleCardCount > 0 && <small>{[settings.difficultyFilter !== "all" && settings.difficultyFilter, settings.subcategoryFilter].filter(Boolean).join(" · ")}</small>}
+            </p>
+            <button type="button" className="button button--small" onClick={resetFilters}>Reset filters</button>
           </div>
         )}
         {motionError && (
