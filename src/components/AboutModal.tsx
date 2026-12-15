@@ -1,5 +1,5 @@
 import { useDialogFocus } from "../hooks/useDialogFocus";
-import mascot from "../assets/mascot.webp";
+import mascot from "../assets/mascot.svg";
 import { Icon } from "./Icon";
 
 interface AboutModalProps {

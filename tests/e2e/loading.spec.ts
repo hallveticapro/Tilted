@@ -26,7 +26,7 @@ test("the menu responds during a slow game download and respects cancellation", 
     await pending;
     await route.continue();
   });
-  await page.goto("/");
+  await page.goto("/", { waitUntil: "domcontentloaded" });
   await page.getByRole("button", { name: "Quick Round" }).click();
   await page.getByRole("button", { name: "Back to menu" }).click();
   const gameReady = page.waitForResponse("**/assets/build/AppScreens-*.js");

@@ -26,6 +26,22 @@ async function gotoApp(page: Page, path = "/") {
   await expect(page.getByRole("button", { name: "Quick Round" })).toBeVisible();
 }
 
+test("all menu controls fit on a small phone in either orientation", async ({ page }) => {
+  await gotoApp(page);
+  await page.evaluate(() => document.fonts.ready);
+  for (const [width, height] of [[320, 568], [568, 320]]) {
+    await page.setViewportSize({ width, height });
+    await expect.poll(() => page.getByRole("button").evaluateAll((buttons) =>
+      buttons.every((button) => {
+        const rect = button.getBoundingClientRect();
+        return rect.width >= 44 && rect.height >= 44 && rect.top >= 0 && rect.left >= 0
+          && rect.right <= innerWidth && rect.bottom <= innerHeight;
+      }),
+    )).toBe(true);
+    await expect(page.getByRole("button", { name: "Round History" })).toBeInViewport({ ratio: 1 });
+  }
+});
+
 test("Quick Round smoke reaches Round Complete with Tilt Off and Correct", async ({ page }) => {
   await seedCustomDeck(page);
   await page.setViewportSize({ width: 844, height: 390 });

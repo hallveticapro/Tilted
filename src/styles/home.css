@@ -144,7 +144,7 @@
   .home__links button:hover { text-decoration: underline; text-underline-offset: .22em; }
 }
 .home__menu :is(.mode-button, .home__workshop):active { transform: translateY(4px); box-shadow: 0 2px var(--ink); }
-@media (max-width: 800px) and (orientation: portrait), (max-width: 590px) {
+@media (max-width: 800px) and (orientation: portrait), (max-width: 529px) {
   .home {
     padding: max(2.4rem,env(safe-area-inset-top)) max(1.1rem,env(safe-area-inset-right))
       max(1.2rem,env(safe-area-inset-bottom)) max(1.1rem,env(safe-area-inset-left));
@@ -175,7 +175,7 @@
   .home__workshop { min-height: 3.1rem; padding-block: .5rem; }
   .home__links button { font-size: .85rem; gap: .25rem; }
 }
-@media (orientation: landscape) and (min-width: 591px) and (max-height: 580px) {
+@media (orientation: landscape) and (min-width: 530px) and (max-height: 580px) {
   .home { padding: max(.8rem,env(safe-area-inset-top)) max(1.5rem,env(safe-area-inset-right)) max(.8rem,env(safe-area-inset-bottom)) max(1.5rem,env(safe-area-inset-left)); }
   .home__tools { left: max(1rem,env(safe-area-inset-left)); right: auto; top: max(.7rem,env(safe-area-inset-top)); gap: .65rem; }
   .home__tools .icon-button { min-height: 2.75rem; width: 2.75rem; height: 2.75rem; }
@@ -184,13 +184,22 @@
   .wordmark { font-size: min(10vw,18svh); }
   .home__mascot { width: min(33vw,57svh); }
   .home__menu { gap: .8rem; }
-  .home__tagline { font-size: 1rem; }
+  .home__tagline { font-size: clamp(.84rem, 2.5vw, 1rem); }
   .mode-button { min-height: 4.4rem; font-size: 1.5rem; padding: .6rem .9rem; }
   .mode-button small { font-size: .82rem; margin-top: .15rem; }
   .home__workshop { min-height: 3.1rem; font-size: 1rem; padding: .45rem; }
   .home__links button { font-size: .85rem; }
 }
 
+@media (orientation: landscape) and (min-width: 530px) and (max-height: 360px) {
+  .home__stage { gap: 1rem; }
+  .home__menu { gap: .65rem; }
+  .mode-button, .home__workshop { box-shadow: 0 4px var(--ink); }
+  .mode-button { min-height: 4rem; gap: .55rem; padding: .45rem .65rem; }
+  .mode-button small { font-size: .78rem; }
+  .home__workshop { min-height: 2.9rem; }
+  .home__links { gap: .3rem; }
+}
 @media (max-width: 355px) {
   .home__stage { gap: .5rem; }
   .home__tagline { font-size: .86rem; }

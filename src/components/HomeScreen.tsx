@@ -1,5 +1,5 @@
 import { useState } from "react";
-import mascot from "../assets/mascot.webp";
+import mascot from "../assets/mascot.svg";
 import { AboutModal } from "./AboutModal";
 import { Icon } from "./Icon";
 import "../styles/home.css";

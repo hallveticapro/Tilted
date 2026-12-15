@@ -8,7 +8,7 @@ self.addEventListener("install", (event) => {
   event.waitUntil(
     caches.open(CACHE_NAME).then((cache) =>
       cache.addAll(Array.from(shellUrls, (url) => new Request(url, {
-        cache: /-[\w-]{8}\.(js|css|webp|woff2)$/.test(url) ? "default" : "no-cache",
+        cache: /-[\w-]{8}\.(js|css|svg|woff2)$/.test(url) ? "default" : "no-cache",
       }))),
     ),
   );
