@@ -229,3 +229,14 @@
   .home__download h2 { font-size: 1.45rem; }
   .home__download > p:not(.home__loading) { font-size: .94rem; }
 }
+
+@media (forced-colors: active) {
+  .home { background: Canvas; }
+  .home::before, .home::after { content: none; }
+  .wordmark {
+    color: CanvasText;
+    -webkit-text-stroke-width: 0;
+    filter: none;
+    letter-spacing: .02em;
+  }
+}

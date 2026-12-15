@@ -42,6 +42,17 @@ test("all menu controls fit on a small phone in either orientation", async ({ pa
   }
 });
 
+test("forced colors leave the title legible without a matching stroke or shadow", async ({ page }) => {
+  await page.emulateMedia({ forcedColors: "active" });
+  await gotoApp(page);
+  const title = page.getByRole("heading", { name: "Tilted", exact: true });
+  await expect(title).toBeVisible();
+  await expect(title).toHaveCSS("-webkit-text-stroke-width", "0px");
+  await expect(title).toHaveCSS("filter", "none");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByRole("main")).toHaveCSS("background-image", "none");
+});
+
 test("rotating the deck picker keeps the selected category in view", async ({ page }) => {
   await page.setViewportSize({ width: 932, height: 430 });
   await gotoApp(page);
