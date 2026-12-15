@@ -55,7 +55,9 @@ export function HistoryScreen({ history, notice, onClear, onBack, onPractice, al
     <ScreenLayout title="Round History" eyebrow="Your recent games" className="history-screen" actions={<button className="button button--ghost" type="button" onClick={onBack}><Icon name="back" />Home</button>}>
       {notice}
       {history.length > 0 && <dl className="history-summary" aria-label="Round totals">
-        <div><dt>Rounds</dt><dd>{history.length}</dd></div><div><dt>Correct guesses</dt><dd>{totalCorrect}</dd></div><div><dt>Decks played</dt><dd>{decksPlayed}</dd></div>
+        <div><dt>{history.length === 1 ? "Round" : "Rounds"}</dt><dd>{history.length}</dd></div>
+        <div><dt>{totalCorrect === 1 ? "Correct guess" : "Correct guesses"}</dt><dd>{totalCorrect}</dd></div>
+        <div><dt>{decksPlayed === 1 ? "Deck played" : "Decks played"}</dt><dd>{decksPlayed}</dd></div>
       </dl>}
       <div className="button-row history-actions">
         <p className="recap-privacy"><Icon name="history" />Up to 100 rounds on this browser. New scores omit team and player names.</p>

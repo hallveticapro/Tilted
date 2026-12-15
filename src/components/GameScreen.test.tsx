@@ -56,6 +56,33 @@ describe("GameScreen", () => {
     expect(screen.queryByText("One of your five senses.")).not.toBeInTheDocument();
   });
 
+  it("updates the same live region and scrolls a new card or pause menu back into view", () => {
+    render(
+      <GameScreen
+        deck={{ ...deck, cards: [...deck.cards, { id: "next", prompt: "A change in speed" }] }}
+        settings={settings}
+        motionStatus="off"
+        motionAction={null}
+        onRoundEnd={vi.fn()}
+        onQuit={vi.fn()}
+      />,
+    );
+
+    const prompt = screen.getByRole("heading");
+    const first = prompt.textContent;
+    const live = prompt.closest<HTMLElement>('[aria-live="polite"]')!;
+    live.scrollTop = 50;
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(live).toContainElement(screen.getByRole("heading", { name: "Round Paused" }));
+    expect(live.scrollTop).toBe(0);
+    fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+    live.scrollTop = 50;
+    fireEvent.click(screen.getByRole("button", { name: "Pass" }));
+    expect(screen.getByRole("heading").textContent).not.toBe(first);
+    expect(live).toContainElement(screen.getByRole("heading"));
+    expect(live.scrollTop).toBe(0);
+  });
+
   it("creates a fresh randomized card order for every round", () => {
     const cards = [
       { id: "one", prompt: "One" },

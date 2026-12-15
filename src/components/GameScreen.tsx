@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTimer } from "../hooks/useTimer";
 import { dealCards } from "../services/dealCards";
 import { getRoundCards } from "../services/roundSettings";
@@ -86,6 +86,7 @@ export function GameScreen({
   const feedbackTimeoutRef = useRef<number | null>(null);
   const inputLockedRef = useRef(false);
 
+  const cardRef = useRef<HTMLElement>(null);
   const resumeRef = useRef<HTMLButtonElement>(null);
   const pauseRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLButtonElement>(null);
@@ -217,6 +218,10 @@ export function GameScreen({
     recordOutcome(motionAction.outcome);
   }, [motionAction, recordOutcome]);
 
+  useLayoutEffect(() => {
+    if (cardRef.current) cardRef.current.scrollTop = 0;
+  }, [cards, cardIndex, isPaused]);
+
   useEffect(() => {
     if (isPaused) resumeRef.current?.focus({ preventScroll: true });
     else if (wasPaused.current) (pauseRef.current ?? menuRef.current)?.focus({ preventScroll: true });
@@ -315,9 +320,10 @@ export function GameScreen({
       {notice && <p className="game-notice notice notice--warning">{notice}</p>}
 
       <section
-        key={isPaused ? "paused" : `${cardIndex}-${currentCard?.id}`}
+        ref={cardRef}
         className={`game-card ${currentCard?.clue ? "game-card--with-clue" : ""}`}
         aria-live="polite"
+        aria-atomic="true"
       >
         {isPaused ? (
           <div className="game-card__paused">

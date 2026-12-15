@@ -16,6 +16,18 @@ const round: RoundResult = {
 };
 
 describe("HistoryScreen", () => {
+  it("labels the first round and counts distinct practiced decks", () => {
+    const props = { onClear: vi.fn(), onBack: vi.fn() };
+    const view = render(<HistoryScreen {...props} history={[round]} />);
+    expect(screen.getByText("Round")).toBeVisible();
+    expect(screen.getByText("Correct guess")).toBeVisible();
+    expect(screen.getByText("Deck played")).toBeVisible();
+    view.rerender(<HistoryScreen {...props} history={[round, { ...round, id: "round-2" }]} />);
+    expect(screen.getByText("Rounds")).toBeVisible();
+    expect(screen.getByText("Correct guesses")).toBeVisible();
+    expect(screen.getByText("Deck played")).toBeVisible();
+  });
+
   it("keeps history intact when clear history is canceled", () => {
     const onClear = vi.fn();
     render(<HistoryScreen history={[round]} onClear={onClear} onBack={vi.fn()} />);

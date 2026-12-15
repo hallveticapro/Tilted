@@ -45,7 +45,19 @@
   *::after {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
+    animation-delay: 0s !important;
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
   }
+}
+@media (forced-colors: active) {
+  button[aria-pressed="true"], button[aria-current="true"] {
+    outline: 3px solid Highlight;
+    outline-offset: -5px;
+  }
+  button:is([aria-pressed="true"], [aria-current="true"]):focus-visible {
+    outline-offset: 2px;
+    text-decoration: underline;
+  }
+  .favorite-button[aria-pressed="true"] .icon { fill: ButtonText; }
 }
