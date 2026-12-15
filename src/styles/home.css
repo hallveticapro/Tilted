@@ -139,6 +139,14 @@
 }
 .home__links::before { content: ""; order: 1; width: 2px; height: 1.1rem; background: var(--ink); opacity: .45; }
 .home__links button:last-child { order: 2; }
+@media (forced-colors: active) {
+  .wordmark {
+    -webkit-text-stroke-width: 0;
+    filter: none;
+    letter-spacing: .02em;
+  }
+}
+
 @media (hover: hover) {
   .home__menu :is(.mode-button,.home__workshop):hover { transform: translateY(-3px); box-shadow: 0 9px var(--ink); }
   .home__links button:hover { text-decoration: underline; text-underline-offset: .22em; }
