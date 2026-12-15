@@ -48,6 +48,7 @@ test("applying an update reloads only the requesting tab and preserves another t
   await context.addInitScript(() => Object.defineProperty(navigator, "onLine", { value: true }));
   await page.goto("/");
   await page.waitForFunction(() => navigator.serviceWorker.controller?.state === "activated");
+  await expect(page.getByRole("button", { name: "Reload update" })).toHaveCount(0);
   const playing = await context.newPage();
   await playing.setViewportSize({ width: 844, height: 390 });
   await playing.goto("/");
