@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef, useState, type ReactNode } from "react";
+import { ConfirmDialog } from "./components/ConfirmDialog";
 import { AppScreens } from "./components/AppScreens";
 import { PwaBanner } from "./components/PwaBanner";
 import { SharedDeckNotice } from "./components/SharedDeckNotice";
@@ -18,7 +19,7 @@ import {
 import { CUSTOM_DECKS_KEY, loadCustomDecks, openDeckStorage } from "./services/deckStorage";
 import { readSharedDeckFromLocation } from "./services/deckSharing";
 import { useRoundHistory } from "./hooks/useRoundHistory";
-import { addTeamRound, isTeamSessionComplete } from "./services/teamSession";
+import { addTeamRound, createRematch, isTeamSessionComplete } from "./services/teamSession";
 import { canUseBrowserStorage } from "./services/safeStorage";
 import {
   loadReverseTilt,
@@ -68,6 +69,7 @@ function App() {
   const [storageAvailable] = useState(() => canUseBrowserStorage());
   const [roundResult, setRoundResult] = useState<RoundResult | null>(null);
   const history = useRoundHistory();
+  const [confirmTeamExit, setConfirmTeamExit] = useState(false);
   const [teamSession, setTeamSession] = useState<TeamSession | null>(null);
   const [gameNotice, setGameNotice] = useState<string | null>(null);
   const [sharedDeckImport, setSharedDeckImport] = useState(() => readSharedDeckFromLocation());
@@ -142,12 +144,24 @@ function App() {
   const clearSharedDeckHash = () => {
     window.history.replaceState(null, "", `${window.location.pathname}${window.location.search}`);
   };
+  const returnHome = () => {
+    setConfirmTeamExit(false);
+    setVirtualDeck(null);
+    setRoundResult(null);
+    setTeamSession(null);
+    setImportedDeckId(undefined);
+    dispatchFlow({ type: "go", screen: "home" });
+  };
   const goToScreen = (nextScreen: NavigationScreen) => {
     cancelPermission();
     if (nextScreen === "home") {
-      setVirtualDeck(null);
-      setRoundResult(null);
+      if (teamSession?.rounds.length && screen !== "team-results") setConfirmTeamExit(true);
+      else returnHome();
+      return;
+    }
+    if (nextScreen === "team-setup") {
       setTeamSession(null);
+      setRoundResult(null);
     }
     if (screen === "editor") setImportedDeckId(undefined);
     dispatchFlow({ type: "go", screen: nextScreen });
@@ -185,6 +199,10 @@ function App() {
         onDismiss={dismissSharedDeckImport}
       />}
       {content}
+      {confirmTeamExit && (
+        <ConfirmDialog title="End this team game?" description="You’ll lose the current standings and roster. Completed rounds stay in Round History."
+          confirmLabel="End Game" cancelLabel="Keep Playing" destructive onConfirm={returnHome} onCancel={() => setConfirmTeamExit(false)} />
+      )}
       {showBanner && (screen !== "editor" || !storageAvailable) ? pwaBanner : null}
     </>
   );
@@ -340,6 +358,12 @@ function App() {
     goToScreen("decks");
   };
 
+  const rematch = () => {
+    if (!teamSession) return;
+    setTeamSession(createRematch(teamSession));
+    setRoundResult(null);
+    dispatchFlow({ type: "choose-deck", teamActive: true });
+  };
   const quitTeamGame = () => goToScreen("home");
 
   const resetMotionDiagnostics = () => {
@@ -392,6 +416,7 @@ function App() {
       onGoToScreen={goToScreen}
       onHomePlay={startQuickGame}
       onTeamStart={startTeamGame}
+      onRematch={rematch}
       onTeamQuit={quitTeamGame}
       onMotionReset={resetMotionDiagnostics}
       onMotionBack={closeMotionDiagnostics}

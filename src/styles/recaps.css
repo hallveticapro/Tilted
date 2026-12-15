@@ -73,8 +73,24 @@
 .team-finale__score > span { font: 850 .95rem/1.3 Nunito,system-ui,sans-serif; }
 .team-finale > small { max-width: 28rem; }
 .standings-heading { margin: 1.7rem 0 .9rem; }
-.team-finale-actions { margin-top: 1.4rem; }
-.team-finale-actions > .button--primary { flex: 1; }
+.team-finale-actions { display: grid; gap: .85rem; margin-top: 1.4rem; }
+.team-finale-actions .muted { margin-top: -.25rem; text-align: center; font-size: .9rem; }
+.team-finale-actions .button-row > :first-child { flex: 1; }
+.team-review { display: grid; margin-top: 2rem; gap: .8rem; }
+.turn-review {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  gap: clamp(.45rem, 2vw, 1rem);
+  width: 100%;
+  align-items: center;
+  text-align: left;
+  padding: .9rem;
+}
+.turn-review > span:not(.team-number) { display: grid; gap: .2rem; }
+.turn-review > span:nth-child(3) { text-align: end; }
+.turn-review small { color: var(--muted); font-weight: 750; }
+.turn-review:hover { background: var(--sky); }
+.turn-review:focus-visible { outline-offset: -4px; }
 .history-summary { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: .8rem; margin: 0 0 1.5rem; }
 .history-summary > div { display: flex; flex-direction: column-reverse; gap: .25rem; padding: 1rem; border: var(--edge); border-radius: 1rem; background: var(--sky); box-shadow: 0 3px var(--ink); text-align: center; }
 .history-summary > div:nth-child(2) { background: var(--mint); }

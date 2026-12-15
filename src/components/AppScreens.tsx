@@ -43,6 +43,7 @@ interface AppScreensProps {
   onHomePlay: () => void;
   onTeamStart: (session: TeamSession) => void;
   onTeamQuit: () => void;
+  onRematch: () => void;
   onMotionReset: () => void;
   onMotionBack: () => void;
   onChooseDeck: (deckId: string) => void;
@@ -83,6 +84,7 @@ export function AppScreens({
   onHomePlay,
   onTeamStart,
   onTeamQuit,
+  onRematch,
   onMotionReset,
   onMotionBack,
   onChooseDeck,
@@ -154,6 +156,7 @@ export function AppScreens({
         notice={<HistoryNotice history={history} onRetry={history.retry} />}
         session={teamSession}
         onHome={onTeamQuit}
+        onRematch={onRematch}
         onPlayAgain={() => onGoToScreen("team-setup")}
       />,
     );

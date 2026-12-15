@@ -17,3 +17,8 @@ describe("TeamTurnScreen", () => {
     expect(screen.getByText(/Everyone else on the team gives clues/)).toBeVisible();
   });
 });
+
+it("uses a single trailing apostrophe for team names that end in s", () => {
+  render(<TeamTurnScreen session={createTeamSession(["Badgers", "Blue"], 6, null)} onReady={vi.fn()} onQuit={vi.fn()} />);
+  expect(screen.getByRole("heading", { name: "Badgers' turn" })).toBeVisible();
+});
