@@ -268,11 +268,12 @@ npm run lint
 npm test -- --run
 npm run build
 npm run verify:static
-npx playwright install chromium
-npm run test:e2e
+npx playwright install chromium webkit firefox
+TILTED_CROSS_BROWSER=1 npm run test:e2e -- --workers=1
 ```
 
-The pull-request workflow requires all checks, including the container smoke test below.
+CI runs the three browser suites in parallel on separate Ubuntu 24.04 runners.
+The pull-request workflow requires all three and the container smoke test below.
 The publishing workflow repeats type checks, unit tests, build, and static verification
 before pushing an image. Run `npm audit` to check the lockfile between Dependabot updates.
 
