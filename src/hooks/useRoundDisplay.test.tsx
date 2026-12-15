@@ -60,6 +60,17 @@ describe("useRoundDisplay", () => {
     expect(wake.release).toHaveBeenCalledTimes(1);
   });
 
+  it("still exits its own fullscreen when the document cannot unlock orientation", async () => {
+    unlockOrientation.mockImplementationOnce(() => { throw new DOMException("Inactive", "InvalidStateError"); });
+    const { result } = renderHook(() => useRoundDisplay());
+    await act(async () => { await result.current.engage(true); });
+    await act(async () => { await result.current.release(); });
+    expect(unlockOrientation).toHaveBeenCalledTimes(1);
+    expect(exitFullscreen).toHaveBeenCalledTimes(1);
+    expect(wake.release).toHaveBeenCalledTimes(1);
+    expect(fullscreen).toBeNull();
+  });
+
   it("keeps fullscreen entered by the player", async () => {
     fullscreen = document.documentElement;
     const { result } = renderHook(() => useRoundDisplay());

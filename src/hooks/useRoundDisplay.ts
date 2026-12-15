@@ -32,6 +32,14 @@ async function releaseWakeLock(sentinel: WakeLockSentinel | null) {
   }
 }
 
+function releaseOrientation() {
+  try {
+    (window.screen as LockableScreen).orientation?.unlock?.();
+  } catch {
+    return;
+  }
+}
+
 export function useRoundDisplay() {
   const sessionRef = useRef<DisplaySession | null>(null);
   const fullscreenRequestRef = useRef<Promise<void> | null>(null);
@@ -44,11 +52,7 @@ export function useRoundDisplay() {
     }
     if (ownsOrientationRef.current) {
       ownsOrientationRef.current = false;
-      try {
-        (window.screen as LockableScreen).orientation?.unlock?.();
-      } catch {
-        // Browsers may reject orientation operations outside fullscreen.
-      }
+      releaseOrientation();
     }
     if (ownsFullscreenRef.current) {
       ownsFullscreenRef.current = false;
