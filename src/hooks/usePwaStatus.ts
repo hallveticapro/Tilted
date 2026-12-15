@@ -1,14 +1,24 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 interface InstallPromptEvent extends Event {
   prompt: () => Promise<void>;
 }
 
-export function usePwaStatus() {
+function serviceWorkers() {
+  try {
+    return import.meta.env.PROD ? navigator.serviceWorker : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function usePwaStatus(canReload: boolean) {
+  const [workers] = useState(serviceWorkers);
+  const [offlineReady, setOfflineReady] = useState(() => Boolean(workers?.controller));
   const applyingUpdate = useRef(false);
   const [online, setOnline] = useState(() => navigator.onLine);
   const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
-  const [updateWorker, setUpdateWorker] = useState<ServiceWorker | null>(null);
+  const [updateWorker, setUpdateWorker] = useState<ServiceWorker | "activated" | null>(null);
   const [showIosInstallHint, setShowIosInstallHint] = useState(
     () =>
       /iPad|iPhone|iPod/.test(navigator.userAgent) &&
@@ -33,28 +43,32 @@ export function usePwaStatus() {
     };
   }, []);
 
+  const controllerChanged = useEffectEvent((wasControlled: boolean) => {
+    const reload = applyingUpdate.current && canReload;
+    applyingUpdate.current = false;
+    if (reload) window.location.reload();
+    else if (wasControlled) setUpdateWorker("activated");
+  });
+
   useEffect(() => {
-    if (!("serviceWorker" in navigator) || !import.meta.env.PROD) {
-      return;
-    }
+    if (!workers) return;
     const listeners = new AbortController();
-    const reloadOnControllerChange = () => {
-      setUpdateWorker(null);
-      if (applyingUpdate.current) {
-        applyingUpdate.current = false;
-        window.location.reload();
-      }
+    let controlled = Boolean(workers.controller);
+    const onControllerChange = () => {
+      controllerChanged(controlled);
+      controlled = Boolean(workers.controller);
+      setOfflineReady(controlled);
     };
     const { signal } = listeners;
-    navigator.serviceWorker.addEventListener("controllerchange", reloadOnControllerChange, { signal });
-    void navigator.serviceWorker.register("./sw.js").then((registration) => {
+    workers.addEventListener("controllerchange", onControllerChange, { signal });
+    void workers.register("./sw.js").then((registration) => {
       if (signal.aborted) return;
       const watch = (worker: ServiceWorker | null) => {
         if (!worker) {
           return;
         }
         worker.addEventListener("statechange", () => {
-          if (worker.state === "installed" && navigator.serviceWorker.controller) {
+          if (worker.state === "installed" && workers.controller) {
             setUpdateWorker(registration.waiting ?? worker);
           }
         }, { signal });
@@ -66,22 +80,27 @@ export function usePwaStatus() {
       registration.addEventListener("updatefound", () => watch(registration.installing), { signal });
     }).catch(() => undefined);
     return () => listeners.abort();
-  }, []);
+  }, [workers]);
 
   const install = async () => {
     setInstallPrompt(null);
     await installPrompt?.prompt().catch(() => undefined);
   };
   const update = () => {
-    if (!updateWorker) return;
+    if (!canReload || !updateWorker) return;
+    if (updateWorker === "activated" || updateWorker.state === "activated") {
+      window.location.reload();
+      return;
+    }
     applyingUpdate.current = true;
     updateWorker.postMessage({ type: "SKIP_WAITING" });
   };
 
   return {
     online,
+    offlineReady,
     canInstall: installPrompt !== null,
-    updateReady: updateWorker !== null,
+    updateReady: canReload && updateWorker !== null,
     showIosInstallHint,
     install,
     update,

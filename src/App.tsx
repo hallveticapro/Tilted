@@ -144,7 +144,7 @@ function App() {
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
-  const pwa = usePwaStatus();
+  const pwa = usePwaStatus(screen === "home" && history.pending === 0);
   const pwaBanner = (
     <PwaBanner
       online={pwa.online}
@@ -415,6 +415,7 @@ function App() {
   if (screen === "home") {
     return withPwaBanner(
       <HomeScreen
+        offlineReady={pwa.offlineReady}
         onPlay={startQuickGame}
         soundEnabled={settings.soundEnabled}
         onToggleSound={() => updateSettings({ ...settings, soundEnabled: !settings.soundEnabled })}

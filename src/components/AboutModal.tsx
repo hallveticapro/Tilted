@@ -4,6 +4,7 @@ import { Icon } from "./Icon";
 
 interface AboutModalProps {
   onClose: () => void;
+  offlineReady?: boolean;
 }
 
 const socialLinks = [
@@ -33,7 +34,7 @@ const socialLinks = [
   },
 ];
 
-export function AboutModal({ onClose }: AboutModalProps) {
+export function AboutModal({ onClose, offlineReady }: AboutModalProps) {
   const { dialogRef, initialFocus } = useDialogFocus(onClose);
 
   return (
@@ -63,14 +64,14 @@ export function AboutModal({ onClose }: AboutModalProps) {
             <p className="eyebrow">About the game</p>
             <h2 id="about-tilted-title">About Tilted</h2>
             <p id="about-tilted-description">
-              Tilted is a quick, mobile-friendly team guessing game built for classrooms,
-              parties, and any group that wants an easy round of clue-giving fun.
+              A guessing game for classrooms and parties. Pick a deck, give clues and see how many you can get right.
             </p>
             <p>
-              It was created to give educators a simple review game that works from a phone,
-              includes classroom-friendly decks, and still makes it easy to build custom
-              categories for the next lesson.
+              Custom decks and round history stay in this browser. To take your decks to another device, export them from Deck Workshop.
             </p>
+            {offlineReady && (
+              <p className="about-modal__offline"><Icon name="check" /> Ready to play offline</p>
+            )}
           </div>
 
           <section className="about-modal__support" aria-labelledby="support-title">

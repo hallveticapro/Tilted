@@ -185,6 +185,7 @@ kbd { border: 1.5px solid var(--ink); border-bottom-width: 3px; border-radius: .
 .about-modal__logo { width: 9rem; margin: 0 auto .6rem; display: block; }
 .about-modal__content { display: grid; gap: 1.1rem; }
 .about-modal__content p + p { margin-top: .6rem; }
+.about-modal__offline { display: flex; align-items: center; gap: .45rem; color: #00664c; font-weight: 900; }
 .about-modal h3 { margin-top: 0; }
 .about-modal__support { display: grid; gap: .65rem; background: #ffebae; padding: 1rem; border: 2px solid var(--ink); border-radius: 1rem; }
 .about-modal__support h3 { margin-bottom: 0; }

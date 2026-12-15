@@ -11,11 +11,12 @@ interface HomeScreenProps {
   onEditDecks: () => void;
   onHowToPlay: () => void;
   soundEnabled?: boolean;
+  offlineReady?: boolean;
   onToggleSound?: () => void;
 }
 
 export function HomeScreen({
-  onPlay, onTeamGame, onHistory, onEditDecks, onHowToPlay, soundEnabled, onToggleSound,
+  onPlay, onTeamGame, onHistory, onEditDecks, onHowToPlay, soundEnabled, onToggleSound, offlineReady,
 }: HomeScreenProps) {
   const [showAbout, setShowAbout] = useState(false);
 
@@ -64,7 +65,7 @@ export function HomeScreen({
           </section>
         </div>
       </main>
-      {showAbout && <AboutModal onClose={() => setShowAbout(false)} />}
+      {showAbout && <AboutModal offlineReady={offlineReady} onClose={() => setShowAbout(false)} />}
     </>
   );
 }

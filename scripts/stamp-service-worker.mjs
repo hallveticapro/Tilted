@@ -10,7 +10,7 @@ const shellFiles = readdirSync(dist, { recursive: true, withFileTypes: true })
   .filter((entry) => entry.isFile())
   .map((entry) => join(entry.parentPath, entry.name).slice(dist.length).replaceAll("\\", "/"))
   .filter((file) => /\.(?:html|js|css|woff2|webmanifest|svg|ico|png|webp)$/.test(file) &&
-    file !== "sw.js" && !/^assets\/tilted-(?:cover|favicon)\.png$/.test(file))
+    file !== "sw.js" && !/^assets\/tilted-(?:cover|favicon|hero-mark|logo)\.png$/.test(file))
   .sort();
 
 const hash = createHash("sha256").update(serviceWorker);
