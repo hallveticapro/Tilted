@@ -22,6 +22,7 @@ test("a score survives a blocked write, can be retried, and clears across tabs",
   }, historyKey);
   await page.setViewportSize({ width: 844, height: 390 });
   await page.goto("/");
+  const canLeave = () => page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true })));
   const click = (name: string) => page.getByRole("button", { name, exact: true }).click();
   await click("Quick Round");
   await click("Rescue deck");
@@ -30,6 +31,7 @@ test("a score survives a blocked write, can be retried, and clears across tabs",
   await click("Correct");
   await expect(page.getByRole("alert")).toContainText("1 round is only in this tab");
   await expect(other.getByText("Rescue deck")).toHaveCount(0);
+  expect(await canLeave()).toBe(false);
   const [download] = await Promise.all([
     page.waitForEvent("download"),
     click("Export unsaved CSV"),
@@ -40,6 +42,7 @@ test("a score survives a blocked write, can be retried, and clears across tabs",
   await click("Try again");
   await expect(page.getByText("1 round is only in this tab")).toHaveCount(0);
   await expect(other.getByText("Rescue deck")).toBeVisible();
+  expect(await canLeave()).toBe(true);
 
   await click("Home");
   await click("Round History");
@@ -105,4 +108,33 @@ test("practice uses the recorded missed cards even if the original deck changed"
   expect(rounds[0]).toMatchObject({ gameMode: "quick", deckId: "practice:geology", passedCards: [card] });
   expect(rounds[1].deckId).toBe("geology");
   expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), key)).toEqual(JSON.parse(library));
+});
+
+test("mixed history stays downloadable until explicitly repaired", async ({ page }) => {
+  const good = {
+    id: "good", completedAt: "2026-09-20T12:00:00Z", gameMode: "teams", deckId: "sky",
+    deckName: "Night sky", durationSeconds: 60, outcomes: [], correctCards: [], passedCards: [],
+  };
+  const raw = JSON.stringify([{ id: "unreadable" }, { ...good, playerName: "Private" }], null, 2);
+  await page.addInitScript(({ key, raw }) => localStorage.setItem(key, raw), { key: historyKey, raw });
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.goto("/");
+  const button = (name: string) => page.getByRole("button", { name, exact: true });
+  await button("Round History").click();
+  await expect(page.getByRole("alert")).toContainText("Some saved rounds are unreadable");
+  await expect(page.getByText("Night sky", { exact: true })).toBeVisible();
+  await expect(page.getByText("Private")).toHaveCount(0);
+  await button("Keep readable rounds").click();
+  await expect(button("Cancel")).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(button("Keep readable rounds")).toBeFocused();
+  const [download] = await Promise.all([page.waitForEvent("download"), button("Download original history").click()]);
+  expect(await readFile(await download.path(), "utf8")).toBe(raw);
+  expect(await page.evaluate((key) => localStorage.getItem(key), historyKey)).toBe(raw);
+  await button("Keep readable rounds").click();
+  await button("Replace history").click();
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  const saved = await page.evaluate((key) => localStorage.getItem(key), historyKey);
+  expect(JSON.parse(saved!)).toEqual([good]);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });

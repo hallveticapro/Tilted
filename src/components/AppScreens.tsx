@@ -115,7 +115,7 @@ export default function AppScreens({
         history={history.rounds}
         onPractice={onPractice}
         allowedPracticeIds={allowed}
-        notice={history.issue && <HistoryNotice history={history} onRetry={history.retry} canRecover />}
+        notice={history.issue && <HistoryNotice history={history} onRetry={history.retry} onRepair={history.repair} />}
         onClear={history.clear}
         onBack={() => onGoToScreen("home")}
       />,

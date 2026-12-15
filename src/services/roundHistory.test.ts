@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   updateRoundHistory,
   clearRoundHistory,
+  repairRoundHistory,
   exportHistoryCsv,
   loadRoundHistory,
   ROUND_HISTORY_KEY,
@@ -180,5 +181,44 @@ describe("history failures and recovery", () => {
     expect(saved.rounds).toEqual([result, ...rounds.slice(0, 99)]);
     localStorage.removeItem(ROUND_HISTORY_KEY);
     expect(updateRoundHistory(saved, { ...result, id: "latest" }).rounds.map(({ id }) => id)).toEqual(["latest"]);
+  });
+});
+
+describe("history recovery", () => {
+  it("keeps the exact source if only part of the history can be read", () => {
+    const raw = JSON.stringify([null, { ...result, playerName: "Private" }, { id: "partial" }], null, 2);
+    localStorage.setItem(ROUND_HISTORY_KEY, raw);
+    const loaded = loadRoundHistory();
+    expect(loaded.rounds).toEqual([result]);
+    expect(loaded.original).toBe(raw);
+    expect(loaded.issue).toBe("damaged");
+    const next = updateRoundHistory(loaded, { ...result, id: "new", teamId: "Private team" });
+    expect(next.rounds.map(({ id }) => id)).toEqual(["new", result.id]);
+    expect(next.pending).toBe(1);
+    expect(localStorage.getItem(ROUND_HISTORY_KEY)).toBe(raw);
+    expect(JSON.stringify(next.rounds)).not.toContain("Private");
+  });
+
+  it("replaces a damaged source only when confirmed, unchanged and writable", () => {
+    const raw = JSON.stringify([{ ...result, playerName: "Private" }, null]);
+    localStorage.setItem(ROUND_HISTORY_KEY, raw);
+    const pending = updateRoundHistory(loadRoundHistory(), { ...result, id: "new" });
+    const full = {
+      getItem: () => raw,
+      setItem: () => { throw new DOMException("Full"); },
+    } as unknown as Storage;
+    const failed = repairRoundHistory(pending, raw, full);
+    expect(failed).toMatchObject({ issue: "repair", pending: 1, original: raw });
+    expect(failed.rounds).toEqual(pending.rounds);
+
+    const other = JSON.stringify([null, { ...result, id: "other" }]);
+    localStorage.setItem(ROUND_HISTORY_KEY, other);
+    const changed = repairRoundHistory(failed, raw);
+    expect(changed).toMatchObject({ issue: "changed", pending: 1, original: other });
+    expect(localStorage.getItem(ROUND_HISTORY_KEY)).toBe(other);
+    const repaired = repairRoundHistory(changed, other);
+    expect(repaired.rounds.map(({ id }) => id)).toEqual(["new", "other"]);
+    expect(repaired.pending).toBe(0);
+    expect(loadRoundHistory()).toEqual(repaired);
   });
 });

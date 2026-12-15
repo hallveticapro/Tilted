@@ -70,7 +70,7 @@ export function HistoryScreen({ history, notice, onClear, onBack, onPractice, al
             onPractice={!allowedPracticeIds || allowedPracticeIds.has(originalDeckId(round.deckId)) ? onPractice : undefined} />)}
         </section>
       )}
-      {confirmClear && <ConfirmDialog title="Clear all round history?" description="This removes saved round history from this browser. Custom decks and preferences are kept." confirmLabel="Clear History" destructive onConfirm={() => { setConfirmClear(false); onClear(); }} onCancel={() => setConfirmClear(false)} />}
+      {confirmClear && <ConfirmDialog title="Clear all round history?" description="This removes saved rounds from this browser and unsaved scores in this tab. Your decks and settings are kept." confirmLabel="Clear History" destructive onConfirm={() => { setConfirmClear(false); onClear(); }} onCancel={() => setConfirmClear(false)} />}
     </ScreenLayout>
   );
 }

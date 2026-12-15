@@ -144,6 +144,18 @@ function App() {
     window.addEventListener("hashchange", onHashChange);
     return () => window.removeEventListener("hashchange", onHashChange);
   }, []);
+  const matchInProgress = Boolean(teamSession?.rounds.length && screen !== "team-results");
+  const unsaved = screen === "game" || matchInProgress || history.pending > 0;
+  useEffect(() => {
+    if (!unsaved) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [unsaved]);
+
   const pwa = usePwaStatus(screen === "home" && history.pending === 0);
   const pwaBanner = (
     <PwaBanner
@@ -171,7 +183,7 @@ function App() {
   const goToScreen = (nextScreen: NavigationScreen) => {
     cancelPermission();
     if (nextScreen === "home") {
-      if (teamSession?.rounds.length && screen !== "team-results") setConfirmTeamExit(true);
+      if (matchInProgress) setConfirmTeamExit(true);
       else returnHome();
       return;
     }

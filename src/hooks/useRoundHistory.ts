@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useState } from "react";
 import {
-  clearRoundHistory, loadRoundHistory, refreshRoundHistory, ROUND_HISTORY_KEY, updateRoundHistory,
+  clearRoundHistory, loadRoundHistory, refreshRoundHistory, repairRoundHistory, ROUND_HISTORY_KEY, updateRoundHistory,
 } from "../services/roundHistory";
 import { getBrowserStorage } from "../services/safeStorage";
 import type { RoundResult } from "../types";
@@ -23,6 +23,7 @@ export function useRoundHistory() {
     ...history,
     record: (round: RoundResult) => setHistory(updateRoundHistory(history, round)),
     retry: () => setHistory(updateRoundHistory(history)),
+    repair: (original: string) => setHistory(repairRoundHistory(history, original)),
     clear: () => setHistory(clearRoundHistory(history)),
   };
 }

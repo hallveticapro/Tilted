@@ -69,7 +69,7 @@ function anonymousRound(result: RoundResult): RoundResult {
 export interface RoundHistory {
   rounds: RoundResult[];
   pending: number;
-  issue?: "damaged" | "unavailable" | "write" | "clear" | "cleanup";
+  issue?: "damaged" | "unavailable" | "write" | "clear" | "cleanup" | "changed" | "repair";
   original?: string;
 }
 
@@ -87,8 +87,9 @@ export function loadRoundHistory(storage?: Storage): RoundHistory {
   }
   if (!Array.isArray(parsed)) return damaged;
 
-  const rounds = parsed.filter(isRoundResult).slice(0, MAX_HISTORY_ITEMS).map(anonymousRound);
-  if (parsed.length && !rounds.length) return damaged;
+  const readable = parsed.filter(isRoundResult);
+  const rounds = readable.slice(0, MAX_HISTORY_ITEMS).map(anonymousRound);
+  if (readable.length !== parsed.length) return { ...damaged, rounds };
   const cleaned = JSON.stringify(rounds);
   if (cleaned !== entry.value && !writeStoredValue(target, ROUND_HISTORY_KEY, cleaned)) {
     return { rounds, pending: 0, issue: "cleanup" };
@@ -121,6 +122,16 @@ export function updateRoundHistory(previous: RoundHistory, result?: RoundResult,
     return { rounds, pending, issue: "write" };
   }
   return { rounds, pending: 0 };
+}
+
+export function repairRoundHistory(previous: RoundHistory, original: string, storage?: Storage): RoundHistory {
+  const latest = refreshRoundHistory(previous, storage);
+  if (latest.issue === "unavailable") return latest;
+  if (latest.original !== original) return { ...latest, issue: "changed" };
+  if (!latest.rounds.length) return latest;
+  return writeStoredValue(getBrowserStorage(storage), ROUND_HISTORY_KEY, JSON.stringify(latest.rounds))
+    ? { rounds: latest.rounds, pending: 0 }
+    : { ...latest, issue: "repair" };
 }
 
 export function clearRoundHistory(previous: RoundHistory, storage?: Storage): RoundHistory {

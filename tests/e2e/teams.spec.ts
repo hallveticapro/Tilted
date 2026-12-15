@@ -6,6 +6,7 @@ test("team handoff, exit protection, turn review, and a scoreless rematch with t
   }])));
   await page.setViewportSize({ width: 844, height: 390 });
   await page.goto("/");
+  const canLeave = () => page.evaluate(() => window.dispatchEvent(new Event("beforeunload", { cancelable: true })));
   const click = (name: string | RegExp) => page.getByRole("button", { name, exact: true }).click();
   await click("Team Game");
   await page.getByLabel("Team 1 name").fill("Falcons");
@@ -20,8 +21,11 @@ test("team handoff, exit protection, turn review, and a scoreless rematch with t
   await click("Set Up Round");
   await click("Tilt Off");
   await click("Start Round");
+  await expect(page.getByRole("button", { name: "Correct" })).toBeVisible();
+  expect(await canLeave()).toBe(false);
   await click("Correct");
   await click("Next Team");
+  expect(await canLeave()).toBe(false);
 
   await click("Quit Team Game");
   await expect(page.getByRole("button", { name: "Keep Playing" })).toBeFocused();
@@ -35,6 +39,7 @@ test("team handoff, exit protection, turn review, and a scoreless rematch with t
   await expect(standings).toBeVisible();
   await page.setViewportSize({ width: 320, height: 568 });
   await expect(page.getByRole("region", { name: "Game result" })).toContainText("Falcons");
+  expect(await canLeave()).toBe(true);
   await click(/Badgers · Ryan/);
   await expect(page.getByText("Mount Fuji")).toBeVisible();
   await expect(page.getByText("A Japanese volcano")).toBeVisible();
