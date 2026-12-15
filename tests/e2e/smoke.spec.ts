@@ -42,6 +42,18 @@ test("all menu controls fit on a small phone in either orientation", async ({ pa
   }
 });
 
+test("rotating the deck picker keeps the selected category in view", async ({ page }) => {
+  await page.setViewportSize({ width: 932, height: 430 });
+  await gotoApp(page);
+  await page.getByRole("button", { name: "Quick Round" }).click();
+  const category = page.getByRole("navigation", { name: "Deck Categories" })
+    .getByRole("button", { name: "Theme Parks" });
+  await category.click();
+  await expect(category).toHaveAttribute("aria-pressed", "true");
+  await page.setViewportSize({ width: 320, height: 568 });
+  await expect(category).toBeInViewport({ ratio: 0.99 });
+});
+
 test("Quick Round smoke reaches Round Complete with Tilt Off and Correct", async ({ page }) => {
   await seedCustomDeck(page);
   await page.setViewportSize({ width: 844, height: 390 });
@@ -50,10 +62,13 @@ test("Quick Round smoke reaches Round Complete with Tilt Off and Correct", async
   await page.getByRole("button", { name: "Quick Round" }).click();
   await page.getByRole("button", { name: "E2E One Card", exact: true }).click();
   await page.getByRole("button", { name: "Tilt Off" }).click();
-  await page.getByRole("button", { name: "30s" }).click();
+  await page.getByRole("button", { name: "120s" }).click();
   await page.getByRole("button", { name: "Start Round" }).click();
 
   await expect(page.getByRole("button", { name: "Correct" })).toBeVisible({ timeout: 6_000 });
+  await page.setViewportSize({ width: 320, height: 568 });
+  const header = page.locator("main header");
+  await expect.poll(() => header.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(1);
   await page.getByRole("button", { name: "Correct" }).click();
 
   await expect(page.getByRole("heading", { name: "Round Complete!" })).toBeVisible();

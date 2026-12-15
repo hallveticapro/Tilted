@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 
 interface CategoryScrollerProps {
   ariaLabel: string;
@@ -44,21 +44,24 @@ export function CategoryScroller({
     setCanScrollRight(list.scrollLeft + list.clientWidth < list.scrollWidth - 1);
   }, []);
 
-  useEffect(() => {
-    updateScrollState();
-    window.addEventListener("resize", updateScrollState);
-    return () => window.removeEventListener("resize", updateScrollState);
-  }, [categories, updateScrollState]);
-
-  useEffect(() => {
+  useLayoutEffect(() => {
     const list = listRef.current;
     const active = list?.querySelector<HTMLElement>('[aria-pressed="true"]');
     if (!list || !active) return;
-    const left = active.offsetLeft - list.scrollLeft;
-    if (left < 4 || left + active.offsetWidth > list.clientWidth - 4) {
-      list.scrollLeft = active.offsetLeft - (list.clientWidth - active.offsetWidth) / 2;
+    const revealSelection = () => {
+      const left = active.offsetLeft - list.scrollLeft;
+      const inset = parseFloat(getComputedStyle(list).scrollPaddingInlineStart) || 0;
+      if (left < inset || left + active.offsetWidth > list.clientWidth - inset) {
+        list.scrollLeft = active.offsetLeft - (list.clientWidth - active.offsetWidth) / 2;
+      }
       updateScrollState();
-    }
+    };
+    revealSelection();
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(revealSelection);
+    observer.observe(list);
+    observer.observe(active);
+    return () => observer.disconnect();
   }, [selectedCategory, categories.length, updateScrollState]);
 
   const scroll = (direction: -1 | 1) => {
