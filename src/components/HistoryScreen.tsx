@@ -1,10 +1,11 @@
 import { useState, type ReactNode } from "react";
-import type { RoundResult } from "../types";
+import type { Deck, RoundResult } from "../types";
 import { downloadText } from "../services/download";
+import { originalDeckId } from "../services/practice";
 import { exportHistoryCsv } from "../services/roundHistory";
 import { ConfirmDialog } from "./ConfirmDialog";
 import { ScreenLayout } from "./ScreenLayout";
-import { ResultList } from "./EndRoundScreen";
+import { PracticeButton, ResultList } from "./EndRoundScreen";
 import { Icon } from "./Icon";
 import "../styles/recaps.css";
 
@@ -12,12 +13,14 @@ interface HistoryScreenProps {
   history: RoundResult[];
   notice?: ReactNode;
   onClear: () => void;
+  onPractice?: (deck: Deck) => void;
+  allowedPracticeIds?: Set<string>;
   onBack: () => void;
 }
 
 const dateFormat = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
 
-function HistoryCard({ round }: { round: RoundResult }) {
+function HistoryCard({ round, onPractice }: { round: RoundResult; onPractice?: (deck: Deck) => void }) {
   const [expanded, setExpanded] = useState(false);
   const date = new Date(round.completedAt);
   const dateLabel = Number.isNaN(date.getTime()) ? "Date unavailable" : dateFormat.format(date);
@@ -36,6 +39,7 @@ function HistoryCard({ round }: { round: RoundResult }) {
         <Icon name="book" />{expanded ? "Hide cards" : "Review cards"}<Icon name={expanded ? "less" : "add"} />
       </button>
       {expanded && <div className="result-columns history-card__review">
+        {onPractice && <PracticeButton result={round} onPractice={onPractice} />}
         <ResultList title="Correct cards" cards={round.correctCards} outcome="correct" />
         <ResultList title="Passed cards" cards={round.passedCards} outcome="pass" />
       </div>}
@@ -43,7 +47,7 @@ function HistoryCard({ round }: { round: RoundResult }) {
   );
 }
 
-export function HistoryScreen({ history, notice, onClear, onBack }: HistoryScreenProps) {
+export function HistoryScreen({ history, notice, onClear, onBack, onPractice, allowedPracticeIds }: HistoryScreenProps) {
   const [confirmClear, setConfirmClear] = useState(false);
   const totalCorrect = history.reduce((total, round) => total + round.correctCards.length, 0);
   const decksPlayed = new Set(history.map(({ deckId }) => deckId)).size;
@@ -61,7 +65,10 @@ export function HistoryScreen({ history, notice, onClear, onBack }: HistoryScree
         </div>
       </div>
       {history.length === 0 ? !notice && <section className="history-empty"><div className="history-empty__illustration"><Icon name="history" /></div><h2>Your next great round starts here.</h2><p>No rounds played yet. Finish a round to save its score and review the cards.</p><button className="button button--primary" type="button" onClick={onBack}>Back to games<Icon name="arrow" /></button></section> : (
-        <section className="history-list" aria-label="Round history">{history.map((round) => <HistoryCard key={round.id} round={round} />)}</section>
+        <section className="history-list" aria-label="Round history">
+          {history.map((round) => <HistoryCard key={round.id} round={round}
+            onPractice={!allowedPracticeIds || allowedPracticeIds.has(originalDeckId(round.deckId)) ? onPractice : undefined} />)}
+        </section>
       )}
       {confirmClear && <ConfirmDialog title="Clear all round history?" description="This removes saved round history from this browser. Custom decks and preferences are kept." confirmLabel="Clear History" destructive onConfirm={() => { setConfirmClear(false); onClear(); }} onCancel={() => setConfirmClear(false)} />}
     </ScreenLayout>

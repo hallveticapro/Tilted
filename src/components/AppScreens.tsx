@@ -46,6 +46,7 @@ interface AppScreensProps {
   onMotionReset: () => void;
   onMotionBack: () => void;
   onChooseDeck: (deckId: string) => void;
+  onPractice: (deck: Deck) => void;
   onChooseMixedDeck: (decks: Deck[], label: string) => void;
   onToggleFavorite: (deckId: string) => void;
   onClassroomOnlyChange: (value: boolean) => void;
@@ -85,6 +86,7 @@ export function AppScreens({
   onMotionReset,
   onMotionBack,
   onChooseDeck,
+  onPractice,
   onChooseMixedDeck,
   onToggleFavorite,
   onClassroomOnlyChange,
@@ -117,9 +119,14 @@ export function AppScreens({
   }
 
   if (screen === "history") {
+    const allowed = classroomOnly
+      ? new Set([...builtInDecks.filter((deck) => deck.classroomSafe !== false), ...customDecks].map(({ id }) => id))
+      : undefined;
     return frame(
       <HistoryScreen
         history={history.rounds}
+        onPractice={onPractice}
+        allowedPracticeIds={allowed}
         notice={history.issue && <HistoryNotice history={history} onRetry={history.retry} canRecover />}
         onClear={history.clear}
         onBack={() => onGoToScreen("home")}
@@ -188,7 +195,7 @@ export function AppScreens({
         onEditDecks={() => onGoToScreen("editor")}
         favoriteDeckIds={favoriteDeckIds}
         classroomOnly={classroomOnly}
-        recentDeckIds={[...new Set(history.rounds.map(({ deckId }) => deckId))].slice(0, 6)}
+        recentDeckIds={[...new Set(history.rounds.map(({ deckId }) => deckId))]}
         onClassroomOnlyChange={onClassroomOnlyChange}
         onToggleFavorite={onToggleFavorite}
         onSelectMixed={onChooseMixedDeck}
@@ -267,6 +274,7 @@ export function AppScreens({
       <EndRoundScreen
         notice={<HistoryNotice history={history} onRetry={history.retry} />}
         result={roundResult}
+        onPractice={teamSession ? undefined : onPractice}
         onPlayAgain={onPlayAgain}
         onChooseDeck={() => onGoToScreen("decks")}
         onHome={() => onGoToScreen("home")}

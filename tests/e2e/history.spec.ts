@@ -76,3 +76,33 @@ test("preserves and downloads the exact original of unreadable history", async (
   expect(await page.evaluate((key) => localStorage.getItem(key), historyKey)).toBe(original);
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
 });
+
+test("practice uses the recorded missed cards even if the original deck changed", async ({ page }) => {
+  const card = { id: "one", prompt: "Tectonic plates", clue: "Pieces of the crust", answer: "They move slowly" };
+  const key = "tilted.customDecks.v1";
+  const library = JSON.stringify([{ id: "geology", name: "Earth science", cards: [{ id: "two", prompt: "Volcano" }] }]);
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.addInitScript(({ key, historyKey, library, card }) => {
+    localStorage.setItem(key, library);
+    localStorage.setItem(historyKey, JSON.stringify([{
+      id: "old", deckId: "geology", deckName: "Earth science", durationSeconds: 30, gameMode: "teams",
+      completedAt: "2026-12-13T12:00:00Z", outcomes: [{ card, outcome: "pass" }], correctCards: [], passedCards: [card],
+    }]));
+  }, { key, historyKey, library, card });
+  await page.goto("/");
+  const click = (name: string | RegExp) => page.getByRole("button", { name, exact: true }).click();
+  await click("Round History");
+  await click(/Review cards from Earth science/);
+  await click("Practice 1 missed card");
+  await expect(page.getByText("Practice · Earth science")).toBeVisible();
+  await click("Tilt Off");
+  await click("Start Round");
+  await expect(page.getByText("Tectonic plates", { exact: true })).toBeVisible({ timeout: 8_000 });
+  await expect(page.getByText("Pieces of the crust", { exact: true })).toBeVisible();
+  await click("Pass");
+  await expect(page.getByRole("button", { name: "Practice 1 missed card" })).toBeVisible();
+  const rounds = await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), historyKey);
+  expect(rounds[0]).toMatchObject({ gameMode: "quick", deckId: "practice:geology", passedCards: [card] });
+  expect(rounds[1].deckId).toBe("geology");
+  expect(await page.evaluate((key) => JSON.parse(localStorage.getItem(key)!), key)).toEqual(JSON.parse(library));
+});

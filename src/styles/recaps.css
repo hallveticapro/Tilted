@@ -178,3 +178,4 @@
 .history-notice { display: flex; align-items: center; flex-wrap: wrap; gap: .6rem; margin-bottom: 1.4rem; }
 .history-notice > div { flex: 1 1 22rem; }
 .history-notice p + p { margin-top: .25rem; }
+.history-card__review .practice-button { grid-column: 1 / -1; justify-self: start; }

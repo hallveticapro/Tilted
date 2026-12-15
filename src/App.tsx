@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState, type ReactNode } from "react";
 import { AppScreens } from "./components/AppScreens";
 import { PwaBanner } from "./components/PwaBanner";
 import { SharedDeckNotice } from "./components/SharedDeckNotice";
@@ -38,7 +38,7 @@ import {
   saveSoundEffects,
   saveVibration,
 } from "./services/preferences";
-import type { Deck, GameMode, RoundResult, RoundSettings, TeamSession } from "./types";
+import type { Deck, RoundResult, RoundSettings, TeamSession } from "./types";
 
 function App() {
   const [flow, dispatchFlow] = useReducer(appFlowReducer, initialAppFlowState);
@@ -66,10 +66,8 @@ function App() {
   const [favoriteDeckIds, setFavoriteDeckIds] = useState<string[]>(() => loadFavoriteDecks());
   const [classroomOnly, setClassroomOnly] = useState(() => loadClassroomOnly());
   const [storageAvailable] = useState(() => canUseBrowserStorage());
-  const [selectedDeckId, setSelectedDeckId] = useState(builtInDecks[0].id);
   const [roundResult, setRoundResult] = useState<RoundResult | null>(null);
   const history = useRoundHistory();
-  const [gameMode, setGameMode] = useState<GameMode>("quick");
   const [teamSession, setTeamSession] = useState<TeamSession | null>(null);
   const [gameNotice, setGameNotice] = useState<string | null>(null);
   const [sharedDeckImport, setSharedDeckImport] = useState(() => readSharedDeckFromLocation());
@@ -96,11 +94,8 @@ function App() {
   });
   const tiltModeEnabled = settings.gameplayStyle === "forehead" && settings.motionEnabled;
 
-  const decks = useMemo(
-    () => [...builtInDecks, ...customDecks, ...(virtualDeck ? [virtualDeck] : [])],
-    [customDecks, virtualDeck],
-  );
-  const selectedDeck = decks.find((deck) => deck.id === selectedDeckId) ?? builtInDecks[0];
+  const selectedDeck = virtualDeck ?? builtInDecks.find(({ id }) => id === settings.deckId)
+    ?? customDecks.find(({ id }) => id === settings.deckId) ?? builtInDecks[0];
   const isPortrait = useLandscapeOrientation();
   const motion = useMotionControls({
     enabled: tiltModeEnabled,
@@ -150,7 +145,8 @@ function App() {
   const goToScreen = (nextScreen: NavigationScreen) => {
     cancelPermission();
     if (nextScreen === "home") {
-      setGameMode("quick");
+      setVirtualDeck(null);
+      setRoundResult(null);
       setTeamSession(null);
     }
     if (screen === "editor") setImportedDeckId(undefined);
@@ -290,13 +286,16 @@ function App() {
     startWhenLandscape("countdown");
   };
 
-  const chooseDeck = (deckId: string) => {
+  const chooseDeck = (choice: string | Deck, practice = false) => {
     setImportedDeckId(undefined);
-    if (virtualDeck?.id !== deckId) {
-      setVirtualDeck(null);
-    }
-    setSelectedDeckId(deckId);
-    setSettings({ ...settings, deckId, difficultyFilter: "all", subcategoryFilter: "" });
+    setVirtualDeck(typeof choice === "string" ? null : choice);
+    setSettings({
+      ...settings,
+      deckId: typeof choice === "string" ? choice : choice.id,
+      difficultyFilter: "all",
+      subcategoryFilter: "",
+      ...(practice ? { cycleDeck: false, passLimit: null } : {}),
+    });
     dispatchFlow({ type: "choose-deck", teamActive: Boolean(teamSession) });
   };
 
@@ -310,10 +309,7 @@ function App() {
       classroomSafe: sourceDecks.every((source) => source.classroomSafe !== false),
       cards: sourceDecks.flatMap((source) => source.cards.map((card) => ({ ...card, id: `${source.id}-${card.id}` }))),
     };
-    setVirtualDeck(deck);
-    setSelectedDeckId(deck.id);
-    setSettings({ ...settings, deckId: deck.id, difficultyFilter: "all", subcategoryFilter: "" });
-    dispatchFlow({ type: "choose-deck", teamActive: Boolean(teamSession) });
+    chooseDeck(deck);
   };
 
   const toggleFavoriteDeck = (deckId: string) => {
@@ -335,13 +331,11 @@ function App() {
   };
 
   const startQuickGame = () => {
-    setGameMode("quick");
     setTeamSession(null);
     goToScreen("decks");
   };
 
   const startTeamGame = (session: TeamSession) => {
-    setGameMode("teams");
     setTeamSession(session);
     goToScreen("decks");
   };
@@ -387,7 +381,7 @@ function App() {
       settings={settings}
       motion={motion}
       tiltModeEnabled={tiltModeEnabled}
-      gameMode={gameMode}
+      gameMode={teamSession ? "teams" : "quick"}
       teamSession={teamSession}
       roundResult={roundResult}
       history={history}
@@ -403,6 +397,7 @@ function App() {
       onMotionBack={closeMotionDiagnostics}
       onChooseDeck={chooseDeck}
       onChooseMixedDeck={chooseMixedDeck}
+      onPractice={(deck) => chooseDeck(deck, true)}
       onToggleFavorite={toggleFavoriteDeck}
       onClassroomOnlyChange={updateClassroomOnly}
       onSettingsChange={updateSettings}

@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
-import type { CardOutcome, RoundResult } from "../types";
+import type { CardOutcome, Deck, RoundResult } from "../types";
 import { downloadText } from "../services/download";
+import { practiceDeck } from "../services/practice";
 import { exportHistoryCsv } from "../services/roundHistory";
 import { ScreenLayout } from "./ScreenLayout";
 import { Icon } from "./Icon";
@@ -10,6 +11,7 @@ interface EndRoundScreenProps {
   notice?: ReactNode;
   result: RoundResult;
   onPlayAgain: () => void;
+  onPractice?: (deck: Deck) => void;
   onChooseDeck: () => void;
   onHome: () => void;
   onNextRound?: () => void;
@@ -42,10 +44,22 @@ export function ResultList({ title, cards, outcome }: {
   );
 }
 
+export function PracticeButton({ result, onPractice }: { result: RoundResult; onPractice: (deck: Deck) => void }) {
+  const deck = practiceDeck(result);
+  if (!deck) return null;
+  const count = deck.cards.length;
+  return (
+    <button className="button button--secondary practice-button" type="button" onClick={() => onPractice(deck)}>
+      <Icon name="cards" />Practice {count} missed {count === 1 ? "card" : "cards"}
+    </button>
+  );
+}
+
 export function EndRoundScreen({
   result,
   notice,
   onPlayAgain,
+  onPractice,
   onChooseDeck,
   onHome,
   onNextRound,
@@ -74,6 +88,7 @@ export function EndRoundScreen({
           ) : (
             <button className="button button--primary button--large" type="button" onClick={onPlayAgain}><Icon name="play" />Play Again</button>
           )}
+          {onPractice && <PracticeButton result={result} onPractice={onPractice} />}
           <div className="recap-actions__secondary">
             <button className="button button--secondary" type="button" onClick={onChooseDeck}><Icon name="cards" />Choose Deck</button>
             <button className="button button--ghost" type="button" onClick={onHome}>Home</button>

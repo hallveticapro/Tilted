@@ -72,7 +72,7 @@ function DeckCard({
 
 export function DeckSelectScreen({
   builtInDecks, customDecks, onSelect, onBack, onEditDecks, favoriteDeckIds, classroomOnly,
-  recentDeckIds, onClassroomOnlyChange, onToggleFavorite, onSelectMixed, initialView, onRemember, teamGame,
+  recentDeckIds: historyIds, onClassroomOnlyChange, onToggleFavorite, onSelectMixed, initialView, onRemember, teamGame,
 }: DeckSelectScreenProps) {
   const available = useMemo(
     () => builtInDecks.filter((deck) => !classroomOnly || deck.classroomSafe !== false),
@@ -86,6 +86,8 @@ export function DeckSelectScreen({
   const [searchOpen, setSearchOpen] = useState(Boolean(initialView?.query));
   const searchButton = useRef<HTMLButtonElement>(null);
   const focusSearch = useRef(false);
+  const visibleIds = new Set([...available, ...customDecks].map(({ id }) => id));
+  const recentDeckIds = historyIds.filter((id) => visibleIds.has(id)).slice(0, 6);
   const tabs = [
     "All", ...(customDecks.length ? ["Your Decks"] : []), ...(favoriteDeckIds.length ? ["Favorites"] : []),
     ...(recentDeckIds.length ? ["Recent"] : []), ...categories,

@@ -298,3 +298,11 @@ describe("Personal deck shortcuts", () => {
     expect(screen.getByRole("searchbox")).toHaveValue("");
   });
 });
+
+it("keeps older playable decks in Recent when newer rounds used temporary or hidden decks", () => {
+  renderDeckSelect({ classroomOnly: true, recentDeckIds: [
+    "mixed-all", "practice:math", "deleted", "another", "movies", "practice:animals", "math",
+  ] });
+  fireEvent.click(screen.getByRole("button", { name: "Recent" }));
+  expect(screen.getByRole("button", { name: "Math" })).toBeVisible();
+});
